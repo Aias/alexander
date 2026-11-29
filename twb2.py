@@ -762,7 +762,7 @@ def parser():
                         "longer = more contrast), or a period's recommended development: norm-1952, "
                         "norm-1956 or norm-1981. A longer development wants a softer --grade")
     g.add_argument("--grain", type=float, default=1.2, help="granularity relative to the film's datasheet figure")
-    g.add_argument("--grain-um", type=float, default=0.0,
+    g.add_argument("--grain-um", type=float, default=8.0,
                    help="size of the grain: the width, in micrometres on the film, of a Gaussian that "
                         "what the grain adds to the negative is spread by. The picture is not softened "
                         "and the reading through the catalogue's aperture is kept. 0 leaves each cell "

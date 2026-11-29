@@ -134,8 +134,9 @@ Lengths are micrometres on the film and millimetres on a page. The simulation ru
 grid of fixed size (2,560 cells on the long edge) and is then enlarged to the output, so
 the same settings give the same picture from a small file and from a 48 megapixel one.
 The grid and the assumed width of film (18 mm, the long edge of a half-frame) together
-set how large the grain is in the frame. Both were chosen by eye: simulating at the full
-pixel count of a large file gave grain too fine to read as film at screen size.
+set how large grain is in the frame when it has no size of its own (section 4.8). Both
+were chosen by eye: simulating at the full pixel count of a large file gave grain too
+fine to read as film at screen size.
 
 ### 4.2 Colour response
 
@@ -239,7 +240,8 @@ the catalogue's aperture is unchanged. Grain sized this way measures the same on
 finer grid. It is a choice of look: on a real negative the grains are far smaller than
 a cell, and a print's texture is shaped by the optics after the negative, which soften
 grain and picture alike. spektrafilm, the source of the counting model, also blurs its
-grain on its own. The default is 0, which leaves each cell its own grain.
+grain on its own. The default is 8 micrometres, set by eye. With the other defaults it
+gives 0.85 one cell apart, inside the references' range.
 
 The step from a catalogue figure (the standard deviation of density through a 48
 micrometre aperture at density 1.0) to a grain size follows the grain model of

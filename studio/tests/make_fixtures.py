@@ -95,7 +95,7 @@ Image.fromarray((np.stack([bands] * 3, -1) * 255 + 0.5).astype(np.uint8), "RGB")
 GRAIN_CASES = {
     "default": ["--film-mm", "18"],
     "coarse": ["--film-mm", "18", "--film", "trix", "--grain", "2", "--grain-light", "1", "--dev", "9"],
-    "few_grains": ["--film-mm", "4.8", "--grain-light", "1", "--enlarger-um", "2.3"],
+    "few_grains": ["--film-mm", "4.8", "--grain-um", "0", "--grain-light", "1", "--enlarger-um", "2.3"],
     "sized": ["--film-mm", "18", "--grain-um", "7", "--enlarger-um", "0"],
 }
 stats = {"levels": LEVELS, "band_px": BW, "height": BH, "margin": 16, "cases": {}}

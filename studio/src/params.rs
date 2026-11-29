@@ -115,7 +115,7 @@ impl Default for Settings {
             auto_ev_target: 0.45,
             dev: None,
             grain: 1.2,
-            grain_um: 0.0,
+            grain_um: 8.0,
             grain_light: 0.45,
             grain_dev: 1.4,
             edge: 1.48,

@@ -129,7 +129,7 @@ fn grain_statistics_match_python() {
     let cases = [
         ("default", Settings { film_mm: 18.0, ..flat.clone() }),
         ("coarse", Settings { film_mm: 18.0, film: FilmKind::Trix, grain: 2.0, grain_light: 1.0, dev: Some(Dev::Minutes(9.0)), ..flat.clone() }),
-        ("few_grains", Settings { film_mm: 4.8, grain_light: 1.0, enlarger_um: 2.3, ..flat.clone() }),
+        ("few_grains", Settings { film_mm: 4.8, grain_um: 0.0, grain_light: 1.0, enlarger_um: 2.3, ..flat.clone() }),
         ("sized", Settings { film_mm: 18.0, grain_um: 7.0, enlarger_um: 0.0, ..flat.clone() }),
     ];
     let mut failures: Vec<String> = Vec::new();

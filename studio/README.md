@@ -171,7 +171,8 @@ current look, renames it or changes its description, shows it in the Finder or d
 
 The knobs are grouped as the process runs: Film, Exposure, Lens, Grain, Edge Effects
 (switched on and off at its heading), Print and Reproduction. Film holds the simulation grid
-beside Size, since the two together set how large the grain is in the frame. Auto exposure
+beside Size, since the two together set how large the grain is in the frame when Grain
+size is 0. Auto exposure
 and the display value it places the median at share a row. Clicking a
 heading opens or closes it. A setting off its default underlines its name under the
 pointer, and clicking the name restores the default; double-clicking a slider does the
