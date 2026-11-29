@@ -60,9 +60,9 @@ The questions the work went through, and what each changed:
 | What the book says about its own pictures | They were gathered from older publications and re-photographed from printed pages |
 | What shape blur has in film | A sharp core with a long skirt, where a Gaussian has neither |
 | Where the pictures were copied from | Two matched to their source pages, both gravure; the copy brought each picture to a common range |
-| How much halation and lens flare the period's materials had | Period numbers for both; neither adopted |
+| How much halation and lens flare the period's materials had | Period numbers for both; halation is set by eye above them and flare is not adopted |
 | What films and development the period used | A measured law for grain against development; what Tri-X was in 1956 |
-| What the book's pages measure | The tone range, softness and grain that the defaults are set against |
+| What the book's pages measure | The tone range the defaults are set against, and the softness and grain they are judged beside |
 
 ## 3. What the book's pictures are
 
@@ -124,7 +124,7 @@ loan and was not used. The numbers describe the book as its scans show it.
 
 ## 4. The pipeline, stage by stage
 
-    scene -> lens and film (softness, optional halation)
+    scene -> lens and film (softness, halation)
           -> negative (curve, edge effects, grain) -> print on paper -> house tones
           -> optional: copied from a printed page, or halftone on uncoated stock
 
@@ -133,7 +133,7 @@ loan and was not used. The numbers describe the book as its scans show it.
 Lengths are micrometres on the film and millimetres on a page. The simulation runs on a
 grid of fixed size (2,560 cells on the long edge) and is then enlarged to the output, so
 the same settings give the same picture from a small file and from a 48 megapixel one.
-The grid and the assumed width of film (24 mm, a moderate crop of a 35 mm frame) together
+The grid and the assumed width of film (18 mm, the long edge of a half-frame) together
 set how large the grain is in the frame. Both were chosen by eye: simulating at the full
 pixel count of a large file gave grain too fine to read as film at screen size.
 
@@ -159,18 +159,23 @@ emulsion scatter the same way, as a Gaussian core plus an exponential tail. In
 comparison the long-tailed shape was preferred to a Gaussian of the same half-response
 in every pair.
 
-*Its amount.* 10 micrometres. The book's pages measure softer than a clean render, and
-renders at 10 to 11 micrometres land on the book's edge widths.
+*Its amount.* 5 micrometres, set by eye in the desktop app together with the enlarger's
+blur (section 4.9), which carries the rest of the softness and softens the grain with
+the picture. The book's pages measure softer than a clean render. On a 24 mm width of
+film with the enlarger at 2.3 micrometres, renders at 10 to 11 micrometres of lens
+softness land on the book's edge widths.
 
-### 4.4 Halation (optional, off)
+### 4.4 Halation
 
 Light that passes through the emulsion reflects off the back of the film base and
-returns as a wide glow. The model is three reflections, each half as strong as the last,
-with a first width of 65 micrometres for still-film base. Period sources put the classic
-halo wider than that (a ring 3.58 times the base thickness in diameter) and show that
-Kodak's 35 mm films carried a grey base of density 0.2 to 0.28, which leaves about a
-sixth of an unprotected film's halation. In comparison a 5% glow could not be seen and a
-12% glow was disliked, and a period-correct one would be fainter still. It stays off.
+returns as a wide glow. The model is three reflections, each half as strong as the last.
+Its source gives a first width of 65 micrometres for still-film base. Period sources put
+the classic halo wider than that (a ring 3.58 times the base thickness in diameter) and
+show that Kodak's 35 mm films carried a grey base of density 0.2 to 0.28, which leaves
+about a sixth of an unprotected film's halation. In comparison a 5% glow could not be
+seen and a 12% glow was disliked, and a period-correct one would be fainter still. The
+default is a 10% glow with a first width of 49 micrometres, set by eye in the desktop
+app.
 
 ### 4.5 Film curve and exposure
 
@@ -210,6 +215,7 @@ film's sharpness curve can exceed 1.0 at low frequencies (it does for 35 of 37 s
 the data set). The model spreads an inhibitor from the developing density and subtracts
 it from log exposure before the curve, so the effect fades in blocked shadows and blown
 highlights. Its strength and reach are fitted to each film's published sharpness curve.
+The default strength is 1.48 times the fitted one, set by eye.
 
 Nelson's measurements say the effect also grows with the density itself. That is built
 (`--edge-density 1`) and off: in comparison the simpler rule was preferred, and the
@@ -225,20 +231,21 @@ no noise is filtered.
 
 The step from a catalogue figure (the standard deviation of density through a 48
 micrometre aperture at density 1.0) to a grain size follows the grain model of
-spektrafilm, re-implemented here.
+spektrafilm, re-implemented here. The default granularity is 1.2 times the catalogue
+figure, set by eye.
 
 Granularity rises with development. Measured on Kodak Double-X at several developments,
 it grew as the negative's contrast to the power 1.3 to 1.4, whatever the developer. The
-tool applies 1.3, which adds about 10% at the default development. The exponent was
+tool applies 1.4, which adds about 10% at the default development. The exponent was
 measured on one film; applying it to Tri-X is an assumption.
 
 *Light tones.* In a straight print from a small negative, grain is most visible in
 smooth light greys. The book's pages show the opposite trend, because every copy and
 printing after the first cleaned up the light end. The tool therefore scales grain down
-where the print is light (`--grain-light`, default 0.6). Grain is taken as the difference
-between the print and the same print made without grain, so the picture itself is not
-touched. The default brings the fall-off from dark mid-tones to light ones close to the
-book's.
+where the print is light (`--grain-light`). Grain is taken as the difference between the
+print and the same print made without grain, so the picture itself is not touched. A
+value of 0.6 brings the fall-off from dark mid-tones to light ones close to the book's.
+The default of 0.45, set by eye, cleans the light tones further.
 
 Two approaches were tried and abandoned before this one. See section 7.
 
@@ -246,7 +253,9 @@ Two approaches were tried and abandoned before this one. See section 7.
 
 The negative is printed on Kodak Polymax Fine-Art paper using its published curves by
 grade, with print exposure anchored so that a metered grey prints at a set density. The
-default of grade 3 with slightly less exposure than that anchor was chosen by eye.
+default of grade 3 with slightly less exposure than that anchor was chosen by eye. So
+were the density of that grey, 0.70 where an 18% grey card is 0.745, and the blur of the
+enlarger's lens, 7 micrometres on the film, which softens the grain with the picture.
 
 ### 4.10 House tones
 
@@ -351,14 +360,14 @@ percentiles, edge widths and texture at four scales.
 | Poisson grain from a catalogue figure | Filtered or band-limited noise | Fitted models of real film; the grain model of an open simulator | No direct control of grain "size"; it follows from film width and grid |
 | Finish at a darkroom print with house tones | Finish at the simulated press | By eye; measurement | Skips the halftone, which the scans cannot resolve anyway |
 | Long-tailed softness | Gaussian | Fit of 54 curves; comparison | Needs a Fourier-domain filter |
-| Softness of 10 micrometres | Sharper or softer | The book's edge widths | Softer than a blind eye picked in isolation |
+| Softness of 5 micrometres on the film and 7 at the enlarger | 10 on the film alone, which lands on the book's edge widths | By eye | Grain is softened with the picture |
 | House tones on: shadows and white point set to the book's | A straight, harder print | The book's measured range, judged in context | More open shadows than a blind eye picked in isolation |
 | The middle of the tone range left to the picture | Matching the whole range | The book's pages vary widely there; matching it darkened skies | Mid-tone share stays below the book's median |
 | Grain reduced in light tones | The film's own behaviour | The book's grain by tone | Departs from what a straight print would show |
 | 1956 Tri-X as the default film | Datasheet Tri-X | Kodak's 1956 classes; comparison | Its two numbers are estimates |
 | Grain follows development | Fixed granularity | One measured law | Exponent taken from another film |
 | Edge effects by tone difference only | Weighted by density, after Nelson | Comparison | Departs from the literature |
-| No halation, no lens flare | Period-correct amounts | Comparison; a dislike of haze | Less physically complete |
+| A 10% halation glow, no lens flare | No halation; period-correct amounts | By eye | Stronger than a period film's protection allowed |
 | Copy and press stages optional | Either as default | Measurement; comparison | The literal chain of the book is not the default path |
 | Measure inside a uniform border, keep it in the picture | Measure the whole photo; crop the border | A border counted as picture skews exposure and tones | Some real borders are missed; cropping is a choice (`--frame strip`) |
 

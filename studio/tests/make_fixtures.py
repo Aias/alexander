@@ -66,7 +66,7 @@ grey = np.clip(img, 0.01, 1.0) ** (1 / 2.2)
 rgb = np.stack([np.clip(grey * 1.05, 0, 1), grey, np.clip(grey * (0.8 + 0.4 * yy / yy.max()), 0, 1)], -1)
 scene = os.path.join(OUT, "scene.png")
 Image.fromarray((rgb * 255 + 0.5).astype(np.uint8), "RGB").save(scene)
-FILM_MM = str(W * 9.375 / 1000)                      # the default 9.375 um per cell at this size
+FILM_MM = str(W * 9.375 / 1000)                      # 9.375 um per cell at this size
 CASES = {
     "default": [],
     "straight": ["--house", "0", "--lens-exponent", "2", "--lens-um", "8"],
@@ -94,7 +94,7 @@ Image.fromarray((np.stack([bands] * 3, -1) * 255 + 0.5).astype(np.uint8), "RGB")
 GRAIN_CASES = {
     "default": ["--film-mm", "4.5"],
     "coarse": ["--film-mm", "4.5", "--film", "trix", "--grain", "2", "--grain-light", "1", "--dev", "9"],
-    "few_grains": ["--film-mm", "1.2", "--grain-light", "1"],
+    "few_grains": ["--film-mm", "1.2", "--grain-light", "1", "--enlarger-um", "0"],
 }
 stats = {"levels": LEVELS, "band_px": BW, "height": BH, "margin": 16, "cases": {}}
 for name, extra in GRAIN_CASES.items():

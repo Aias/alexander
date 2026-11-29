@@ -44,7 +44,7 @@ print(f"   at 4.2 um pixels (48 MP on 35mm): per-pixel sd {D.std():.3f} density,
 # 2. Sharpness: sinusoidal exposures through emulsion blur and development
 print("2. sharpness of the developed negative against the datasheet curve")
 um = 1.5
-p = twb2.prepare(twb2.parser().parse_args(["x", "-o", "x", "--film", "trix", "--grain", "0", "--lens-um", "0"]))   # the datasheet describes the film alone
+p = twb2.prepare(twb2.parser().parse_args(["x", "-o", "x", "--film", "trix", "--grain", "0", "--lens-um", "0", "--halation", "0", "--edge", "1"]))   # the datasheet describes the film alone
 cx, cy = twb2.film_curve(p.dev)
 base = cy.min()
 x = np.arange(4096) * um / 1000.0                                  # mm
@@ -118,7 +118,7 @@ check("with house tones: average difference after smoothing away grain",
 
 # 5. Double-X: the same checks of granularity, sharpness and curve against its own data
 print("5. Eastman Double-X 5222 (datasheet granularity 14)")
-p = twb2.prepare(twb2.parser().parse_args(["x", "-o", "x", "--film", "doublex", "--grain", "0", "--lens-um", "0"]))
+p = twb2.prepare(twb2.parser().parse_args(["x", "-o", "x", "--film", "doublex", "--grain", "0", "--lens-um", "0", "--halation", "0", "--edge", "1"]))
 k = 10
 D = twb2.add_grain(np.full((k * 300, k * 300), 1.0, np.float32), side / k, 1.0, np.random.default_rng(0))
 check("rms granularity", float(D.reshape(300, k, 300, k).mean(axis=(1, 3)).std() * 1000), 14.0, 0.4)

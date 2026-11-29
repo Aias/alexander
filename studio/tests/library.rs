@@ -91,7 +91,7 @@ fn edits_carry_only_the_changed_knob() {
     assert_eq!((b.grade, b.grain), (3.0, 2.0));
     assert!(l.get(id[2]).unwrap().look.is_none());
     l.undo();
-    assert_eq!(l.get(id[0]).unwrap().look.as_ref().unwrap().grain, 1.0);
+    assert_eq!(l.get(id[0]).unwrap().look.as_ref().unwrap().grain, before.grain);
     assert!(l.get(id[1]).unwrap().look.is_none());
     l.redo();
     assert_eq!(l.get(id[1]).unwrap().look.as_ref().unwrap().grain, 2.0);

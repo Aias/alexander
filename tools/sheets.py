@@ -98,10 +98,10 @@ CROP = (1990, 640, 1680, 920)      # rooftops at 5120 px: sky, towers and roofs
 
 def film():
     v = [("35mm Tri-X, normal development (the default)", {}),
-         ("Half-frame 18 mm: the same film enlarged twice as far", {"film_mm": 18.0}),
+         ("A whole 35mm frame, 36 mm: the same film enlarged half as far", {"film_mm": 36.0}),
          ("Medium format 56 mm", {"film_mm": 56.0}),
          ("35mm, development edge effects off", {"no_edge": True}),
-         ("35mm, edge effects doubled", {"edge": 2.0}),
+         ("35mm, edge effects doubled", {"edge": 2.96}),
          ("35mm, underexposed 1.5 stops and developed 11 minutes (pushed)", {"ev": -1.5, "dev": 11.0})]
     tiles = []
     for label, kw in v:

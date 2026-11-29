@@ -8,7 +8,7 @@ physical units: micrometres on a 35mm negative and millimetres on a printed page
 simulation runs on a grid 2,560 px across and is then enlarged to the size of your file,
 so the same settings give the same picture at 1,000 px and at 48 megapixels.
 
-    scene -> lens and film (softness, optional halation)
+    scene -> lens and film (softness, halation)
           -> Tri-X negative (curve, edge effects, grain) -> print on paper
           -> optional: copied from a printed page, or halftone on uncoated stock
 
@@ -25,8 +25,10 @@ grain, printed on grade 3 paper, its tones then brought to the range the book's 
 share, saved at the size of the input.
 
 The film, the shape of the softness, the edge-effect rule and the optional stages were
-chosen by blind comparison of renders. The tone range and the amount of softness were
-set against the book's own pages, measured from scans and judged with the pages alongside. Add `--out-long-edge 5120` to save at a chosen size.
+chosen by blind comparison of renders. The tone range was set against the book's own
+pages, measured from scans and judged with the pages alongside. The width of film, the
+softness and the strengths of halation, grain and edge effects were set by eye in the
+desktop app. Add `--out-long-edge 5120` to save at a chosen size.
 
 Useful switches:
 
@@ -37,19 +39,20 @@ Useful switches:
 | `--grade` | Paper grade, -1 (soft) to 5 (hard) | 3 |
 | `--print-ev` | Print exposure in stops; more is darker | -0.5 |
 | `--detail-px` | Long edge of the grid the film and print are simulated on before enlarging. Lower is coarser and softer; 0 uses the input's own size | 2560 |
-| `--lens-um` | Softness of the picture on the film, as a blur radius in micrometres. It acts before development, so grain stays crisp over the softened picture. 0 is off; the reference scans, at the size of a book page, sit between 10 and 30 | 10 |
+| `--lens-um` | Softness of the picture on the film, as a blur radius in micrometres. It acts before development, so it leaves the grain crisp. 0 is off; the reference scans, at the size of a book page, sit between 10 and 30 | 5 |
 | `--lens-exponent` | Shape of that softness. 2 is a Gaussian. Lower values keep a sharp core and add a long faint skirt; published film sharpness curves sit near 1.15 | 1.15 |
-| `--halation` | Light reflected back from the film base as a wide glow around bright areas, as a fraction of the light. 0.02 to 0.08 covers films with weak protection against it | 0 (off) |
+| `--halation` | Light reflected back from the film base as a wide glow around bright areas, as a fraction of the light. 0 is off; 0.02 to 0.08 covers films with weak protection against it | 0.1 |
 | `--film` | `trix-1956`: Tri-X with the coarser grain and lower sharpness Kodak classed it at in 1956 (its two numbers are estimates). `trix`: Kodak Tri-X Pan from its datasheet. `doublex`: Eastman Double-X 5222, an emulsion of 1959 | trix-1956 |
-| `--film-mm` | Long edge of the piece of film the picture fills: 36 is a whole 35mm frame, 18 is half-frame, 56 is medium format. Smaller means more grain | 24 |
+| `--film-mm` | Long edge of the piece of film the picture fills: 36 is a whole 35mm frame, 18 is half-frame, 56 is medium format. Smaller means more grain | 18 |
 | `--dev` | Development time in minutes (Tri-X 6 to 11, Double-X 4 to 12); longer is more contrast. Or a period's recommended development: `norm-1952`, `norm-1956`, `norm-1981`. A longer development wants a softer `--grade` | 7 (Double-X 6) |
-| `--grain` | Granularity relative to the datasheet figure | 1.0 |
-| `--grain-dev` | How granularity grows with development: the power of the negative's contrast it follows. 1.3 is the value measured on Double-X; 0 leaves it fixed | 1.3 |
-| `--edge`, `--no-edge` | Strength of development edge effects | 1.0 |
+| `--grain` | Granularity relative to the datasheet figure | 1.2 |
+| `--grain-dev` | How granularity grows with development: the power of the negative's contrast it follows. 1.3 to 1.4 was measured on Double-X; 0 leaves it fixed | 1.4 |
+| `--edge`, `--no-edge` | Strength of development edge effects, relative to the fit to the film's sharpness curve | 1.48 |
 | `--edge-density` | How edge effects grow with the density of the negative. 0 uses the tone difference alone; 1 follows Nelson's measurement, which makes fringes stronger in the light parts of the picture | 0 |
 | `--filter` | Lens filter: `none`, `yellow`, `orange`, `red` | none |
 | `--house` | Sets the picture's shadows and white point to those the book's own pages share, from 0 (a straight darkroom print) to 1 (matched). The book's pages keep their shadows more open than a straight print | 1 |
-| `--grain-light` | Grain kept in the light tones, relative to a straight print. The book's pages are cleaner in their light tones | 0.6 |
+| `--grain-light` | Grain kept in the light tones, relative to a straight print. The book's pages are cleaner in their light tones | 0.45 |
+| `--enlarger-um` | Blur of the enlarger's lens, in micrometres on the film. It acts after the grain, so it softens grain and picture together | 7 |
 | `--repro copy` | Shows the print as it looks after being printed in a book, re-photographed from the page and printed again, which is how the book's own pictures were made. Tuned with `--copy-blur`, `--copy-gain`, `--copy-drop`, `--copy-fill` | off |
 | `--repro book` | Adds the 1979 printing press: weak ink, tone compression, dot gain, softness | off |
 | `--view page` | With `--repro book`, shows true ink on cream paper | off |
@@ -89,7 +92,8 @@ over a library of photos; see [studio/README.md](studio/README.md).
    measured on real film: at the default 7 minutes it is about 10% above the datasheet
    figure, which is quoted for a shorter development. In the light tones of the print it
    is scaled down, as the book's pages show less grain there than a straight print does.
-5. **Print.** The negative is printed on Kodak Polymax paper of the chosen grade.
+5. **Print.** The negative is printed on Kodak Polymax paper of the chosen grade. The
+   enlarger's lens blurs the negative slightly, which softens the grain with the picture.
 6. **House tones.** The book's makers copied every source to a common look:
    a pale picture gained contrast and a dark one was lightened. `--house` sets the
    picture's shadows and white point to the book's along a smooth curve, leaves the
@@ -121,13 +125,14 @@ over a library of photos; see [studio/README.md](studio/README.md).
 | Highlight dots that drop out and shadow dots that fill in at each printing (5% and 95% nominal, 15% and 85% on a small press) | J. D. Corey, [Making PMT Halftone Prints](https://www.osti.gov/servlets/purl/7107710), Bendix, 1977 |
 | Shadows and white point of the book's pages (display values 0.08, 0.11 and 0.22 at the 2nd, 10th and 25th percentiles; 0.95 and 1.00 at the 90th and 98th) | Twelve picture pages of the book, measured from scans. The 10th and 25th are the lower quartile across pages (the medians are 0.12 and 0.24) so that shadows keep a little more depth |
 | Grain falling away in light tones | The same pages: texture in smooth areas is strongest at display values 0.3 to 0.5 and about 0.6 to 0.7 of that in lighter greys |
-| Softness of 10 micrometres | The book's pages measure edge widths of 1.33 px (sharpest tenth) and 2.10 px (median) at 900 px on the long edge; renders at 10 to 11 land closest |
+| Edge widths of the book's pages | 1.33 px (sharpest tenth) and 2.10 px (median) at 900 px on the long edge. On a 24 mm width of film with the enlarger at 2.3 micrometres, renders at 10 to 11 micrometres of lens softness land closest |
 | Solid ink density 1.20 on uncoated cream paper | Values published for the German offset process standard (paper type 5) |
 
-Tuned by eye or against reference scans, with no source: lens softness, halation
-strength, enlarger and copy-lens blur, the blur and contrast of the copy stage, the
-smallest printable dot, the dot gain left uncorrected, the scan levels and the cream
-paper colour.
+Tuned by eye or against reference scans, with no source: the width of film, lens
+softness, the strength and width of halation, the default strengths of grain and edge
+effects, the print density of a metered grey, enlarger and copy-lens blur, the blur and
+contrast of the copy stage, the smallest printable dot, the dot gain left uncorrected,
+the scan levels and the cream paper colour.
 
 The film curves and granularity come from Kodak's Tri-X datasheet in its 2007 edition.
 That edition states that its sharpness and spectral sensitivity curves were measured on

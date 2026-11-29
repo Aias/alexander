@@ -17,7 +17,7 @@ so the same settings give the same picture at 1,000 px and at 48 MP.
 Sourced numbers (README.md lists where each comes from):
   film curve, colour response, granularity 17, sharpness curve  Kodak Tri-X 400 datasheet
   the same for Double-X 5222 (granularity 14)                    Eastman Double-X datasheet
-  granularity grows as contrast to the power 1.3                 Trinder 1980, measured on Double-X
+  granularity grows as contrast to the power 1.3 to 1.4          Trinder 1980, measured on Double-X
   paper curves by grade                                          Kodak Polymax Fine-Art datasheet
   grain statistics, granularity -> grain size                    spektrafilm (dev branch), re-implemented
   edge-effect mechanism; strength and size                       spektrafilm / fitted to the Tri-X curve
@@ -26,8 +26,9 @@ Sourced numbers (README.md lists where each comes from):
   long-tailed blur (exponent near 1.15)                          fit of 54 published film sharpness curves
   dots that drop out and fill in when a picture is printed       Corey, "Making PMT Halftone Prints", 1977
   ink density 1.20, dot gain about 0.2 on uncoated paper         German offset process standard
-Tuned, not sourced: lens softness, halation strength, enlarger and copy-lens blur, the copy
-stage's blur and contrast, smallest printable dot, scan levels.
+Tuned, not sourced: width of film, lens softness, halation strength and width, default grain
+and edge-effect strengths, grey density, enlarger and copy-lens blur, the copy stage's blur
+and contrast, smallest printable dot, scan levels.
 """
 import argparse
 import json
@@ -717,11 +718,11 @@ def parser():
                         "letterbox bars): keep = find it, measure exposure and tones inside it and keep "
                         "it in the result (default); strip = the same, then crop the result to the picture "
                         "inside it; off = do not look for one")
-    g.add_argument("--film-mm", type=float, default=24.0,
+    g.add_argument("--film-mm", type=float, default=18.0,
                    help="long edge of the piece of film the picture fills: 36 = a whole 35mm frame, 24 = a "
-                        "moderate crop of one (default), 18 = half-frame, 56 = 6x4.5")
+                        "moderate crop of one, 18 = half-frame (default), 56 = 6x4.5")
     g.add_argument("--filter", choices=sorted(FILM["rgb_weights"]), default="none", help="lens filter")
-    g.add_argument("--lens-um", type=float, default=10.0,
+    g.add_argument("--lens-um", type=float, default=5.0,
                    help="softness of the picture on the film, as a blur radius in micrometres: lens, focus, "
                         "camera movement and losses from copying. Applied before development, so grain is "
                         "not softened. 0 is off; the reference scans, at the size of a book page, sit "
@@ -730,11 +731,11 @@ def parser():
                    help="shape of that softness. 2 is a Gaussian; lower values keep a sharp core and add a "
                         "long faint skirt, which lowers the contrast of middle-sized detail and keeps fine "
                         "edges. Published film sharpness curves sit near 1.15, the default")
-    g.add_argument("--halation", type=float, default=0.0,
+    g.add_argument("--halation", type=float, default=0.1,
                    help="light reflected back from the film base as a wide glow around bright areas, as a "
                         "fraction of the light. 0 is off; 0.02 to 0.08 covers films with weak "
                         "anti-halation protection [tuned]")
-    g.add_argument("--halation-um", type=float, default=65.0,
+    g.add_argument("--halation-um", type=float, default=49.0,
                    help="width of the first reflection on the film, micrometres (65 for still-film base)")
     g.add_argument("--ev", type=float, default=0.0, help="exposure in stops")
     g.add_argument("--auto-ev", type=float, nargs="?", const=0.45, default=None, metavar="TARGET")
@@ -742,15 +743,15 @@ def parser():
                    help="development time in minutes (Tri-X 6 to 11, default 7; Double-X 4 to 12, default 6; "
                         "longer = more contrast), or a period's recommended development: norm-1952, "
                         "norm-1956 or norm-1981. A longer development wants a softer --grade")
-    g.add_argument("--grain", type=float, default=1.0, help="granularity relative to the film's datasheet figure")
-    g.add_argument("--grain-light", type=float, default=0.6,
+    g.add_argument("--grain", type=float, default=1.2, help="granularity relative to the film's datasheet figure")
+    g.add_argument("--grain-light", type=float, default=0.45,
                    help="grain kept in the light tones of the print, relative to a straight print (1). "
-                        "The default brings the fall-off from dark mid-tones to light ones close to the "
-                        "one measured on the book's pages [tuned against scans]")
-    g.add_argument("--grain-dev", type=float, default=1.3,
+                        "0.6 brings the fall-off from dark mid-tones to light ones close to the one "
+                        "measured on the book's pages; the default is lower [tuned]")
+    g.add_argument("--grain-dev", type=float, default=1.4,
                    help="how granularity grows with development: the power of the negative's contrast it "
-                        "follows. 1.3 is the value measured on Double-X (default); 0 leaves it fixed")
-    g.add_argument("--edge", type=float, default=1.0, help="edge-effect strength relative to the datasheet fit")
+                        "follows. 1.3 to 1.4 was measured on Double-X; 0 leaves it fixed")
+    g.add_argument("--edge", type=float, default=1.48, help="edge-effect strength relative to the datasheet fit")
     g.add_argument("--edge-density", type=float, default=0.0,
                    help="how edge effects grow with the density of the negative. 0 uses the difference "
                         "across an edge alone (default, preferred in blind comparison); 1 follows Nelson's "
@@ -759,9 +760,9 @@ def parser():
     g = ap.add_argument_group("print (Kodak Polymax Fine-Art)")
     g.add_argument("--grade", type=float, default=3.0, help="paper grade, -1 to 5")
     g.add_argument("--print-ev", type=float, default=-0.5, help="print exposure in stops (more = darker)")
-    g.add_argument("--print-grey", type=float, default=0.745,
+    g.add_argument("--print-grey", type=float, default=0.7,
                    help="print density a metered grey gets before --print-ev is applied (0.745 = 18%% grey)")
-    g.add_argument("--enlarger-um", type=float, default=2.3, help="enlarger lens blur on the film, micrometres [tuned]")
+    g.add_argument("--enlarger-um", type=float, default=7.0, help="enlarger lens blur on the film, micrometres [tuned]")
     g.add_argument("--house", type=float, default=1.0,
                    help="pull the picture's tones toward the range the book's own pages share, from 0 (a "
                         "straight darkroom print) to 1 (matched, default). The book's pages keep their "
