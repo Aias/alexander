@@ -163,19 +163,18 @@ impl App {
 
 fn menu(ui: &mut Ui, heading: Rect, actions: &mut Vec<Command>) {
     let at = Rect::from_center_size(pos2(heading.right() - 30.0, heading.center().y), vec2(26.0, 26.0));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
-        let (r, _) = egui::containers::menu::MenuButton::from_button(Button::new("").min_size(at.size())).ui(ui, |ui| {
-            ui.set_min_width(200.0);
-            for (text, command) in [("Save Look…", Command::SaveLook), ("Load Look…", Command::LoadLook), ("Copy as twb2.py Flags", Command::CopyFlags)] {
-                if ui.button(text).clicked() {
-                    actions.push(command);
-                    ui.close();
-                }
+    let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(at));
+    let (r, _) = egui::containers::menu::MenuButton::from_button(Button::new("").min_size(at.size())).ui(ui, |ui| {
+        ui.set_min_width(200.0);
+        for (text, command) in [("Save Look…", Command::SaveLook), ("Load Look…", Command::LoadLook), ("Copy as twb2.py Flags", Command::CopyFlags)] {
+            if ui.button(text).clicked() {
+                actions.push(command);
+                ui.close();
             }
-        });
-        let colour = ui.style().interact(&r).fg_stroke.color;
-        for dx in [-5.0, 0.0, 5.0] {
-            ui.painter().circle_filled(r.rect.center() + vec2(dx, 0.0), 1.4, colour);
         }
     });
+    let colour = ui.style().interact(&r).fg_stroke.color;
+    for dx in [-5.0, 0.0, 5.0] {
+        ui.painter().circle_filled(r.rect.center() + vec2(dx, 0.0), 1.4, colour);
+    }
 }
