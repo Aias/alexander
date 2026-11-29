@@ -40,6 +40,7 @@ fn knobs() -> Vec<(&'static str, f64, f64, Settings, Set)> {
         ("halation", 0.0, 0.2, d.clone(), |s, v| s.halation = v),
         ("halation_um", 10.0, 200.0, Settings { halation: 0.1, ..d.clone() }, |s, v| s.halation_um = v),
         ("grain", 0.0, 3.0, grain.clone(), |s, v| s.grain = v),
+        ("grain_um", 0.0, 30.0, grain.clone(), |s, v| s.grain_um = v),
         ("grain_light", 0.0, 1.0, grain.clone(), |s, v| s.grain_light = v),
         ("grain_dev", 0.0, 2.5, grain, |s, v| s.grain_dev = v),
         ("edge", 0.0, 3.0, d.clone(), |s, v| s.edge = v),

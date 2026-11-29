@@ -568,7 +568,17 @@ impl Engine {
         }
         if first <= Stage::Grain {
             let g = &plan.grain;
-            self.gpu.pass(&mut enc, Pass::Grain, &cache.neg.view, f2, &[[if g.on { g.grains_per_px } else { 0.0 }, g.seed as f32, 0.0, 0.0]], &[&cache.d0.view], &[]);
+            let numbers = |added: f32| [[if g.on { g.grains_per_px } else { 0.0 }, g.seed as f32, added, 0.0]];
+            if g.on && g.size_sigma >= 0.15 {
+                let added = self.take(w, h, f1);
+                self.gpu.pass(&mut enc, Pass::Grain, &added.view, f1, &numbers(1.0), &[&cache.d0.view], &[]);
+                let sized = self.blur_sep(&mut enc, &added, g.size_sigma);
+                self.gpu.pass(&mut enc, Pass::GrainSize, &cache.neg.view, f2, &[[g.size_gain, 0.0, 0.0, 0.0]], &[&cache.d0.view, &sized.view], &[]);
+                self.give(added);
+                self.give(sized);
+            } else {
+                self.gpu.pass(&mut enc, Pass::Grain, &cache.neg.view, f2, &numbers(0.0), &[&cache.d0.view], &[]);
+            }
         }
         if first <= Stage::Enlarge {
             if let Some(t) = cache.negb.take() {

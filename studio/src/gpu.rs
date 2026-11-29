@@ -16,6 +16,7 @@ pub enum Pass {
     Combine,
     Develop,
     Grain,
+    GrainSize,
     Paper,
     Tone,
     Mip,
@@ -23,7 +24,7 @@ pub enum Pass {
 }
 
 impl Pass {
-    const ALL: [Pass; 10] = [Pass::Expose, Pass::Blur, Pass::Down, Pass::Combine, Pass::Develop, Pass::Grain, Pass::Paper, Pass::Tone, Pass::Mip, Pass::Canvas];
+    const ALL: [Pass; 11] = [Pass::Expose, Pass::Blur, Pass::Down, Pass::Combine, Pass::Develop, Pass::Grain, Pass::GrainSize, Pass::Paper, Pass::Tone, Pass::Mip, Pass::Canvas];
     fn entry(self) -> &'static str {
         match self {
             Pass::Expose => "fs_expose",
@@ -32,6 +33,7 @@ impl Pass {
             Pass::Combine => "fs_combine",
             Pass::Develop => "fs_develop",
             Pass::Grain => "fs_grain",
+            Pass::GrainSize => "fs_grain_size",
             Pass::Paper => "fs_paper",
             Pass::Tone => "fs_tone",
             Pass::Mip => "fs_mip",
@@ -166,8 +168,8 @@ impl Gpu {
         // build every pipeline up front so the first drag of a slider does not wait on a compile
         for pass in Pass::ALL {
             let formats: &[wgpu::TextureFormat] = match pass {
-                Pass::Blur | Pass::Down | Pass::Combine => &[f1, f2],
-                Pass::Grain => &[f2],
+                Pass::Blur | Pass::Down | Pass::Combine | Pass::Grain => &[f1, f2],
+                Pass::GrainSize => &[f2],
                 Pass::Tone => &[f1, wgpu::TextureFormat::R32Float],
                 Pass::Canvas => &[wgpu::TextureFormat::Rgba8UnormSrgb, wgpu::TextureFormat::Rgba32Float],
                 _ => &[f1],

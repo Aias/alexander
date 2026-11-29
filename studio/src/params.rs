@@ -62,6 +62,7 @@ pub struct Settings {
     pub auto_ev_target: f64,
     pub dev: Option<Dev>,
     pub grain: f64,
+    pub grain_um: f64,
     pub grain_light: f64,
     pub grain_dev: f64,
     pub edge: f64,
@@ -114,6 +115,7 @@ impl Default for Settings {
             auto_ev_target: 0.45,
             dev: None,
             grain: 1.2,
+            grain_um: 0.0,
             grain_light: 0.45,
             grain_dev: 1.4,
             edge: 1.48,
@@ -169,6 +171,7 @@ impl Settings {
         num("halation-um", self.halation_um, d.halation_um);
         num("ev", self.ev, d.ev);
         num("grain", self.grain, d.grain);
+        num("grain-um", self.grain_um, d.grain_um);
         num("grain-light", self.grain_light, d.grain_light);
         num("grain-dev", self.grain_dev, d.grain_dev);
         num("edge", self.edge, d.edge);

@@ -226,8 +226,20 @@ book's pages say nothing either way.
 Grain is treated as counting statistics in the negative. Each cell of the grid holds a
 number of grains that follows from its area on the film; the number developed is drawn
 from a Poisson distribution. This gives the variance of density that a catalogue
-granularity figure describes, and its skew where grains are few. No texture is added and
-no noise is filtered.
+granularity figure describes, and its skew where grains are few. No texture is added.
+
+*Size.* Counting alone gives each cell a value unrelated to its neighbours, so the grain
+is as large as a cell and as sharp as the grid. Smooth mid-tones of the nine larger
+reference scans are far from that: on a grid of 2,560, their texture one cell apart
+correlates 0.76 to 0.90. The scans hold nothing finer than about 450 cycles across the
+picture, so those figures are upper bounds. `--grain-um` gives the grain a size on the
+film. The density the grain adds is blurred by a Gaussian of that width before it joins
+the picture, which stays as sharp as it was, and is scaled so that the reading through
+the catalogue's aperture is unchanged. Grain sized this way measures the same on a
+finer grid. It is a choice of look: on a real negative the grains are far smaller than
+a cell, and a print's texture is shaped by the optics after the negative, which soften
+grain and picture alike. spektrafilm, the source of the counting model, also blurs its
+grain on its own. The default is 0, which leaves each cell its own grain.
 
 The step from a catalogue figure (the standard deviation of density through a 48
 micrometre aperture at density 1.0) to a grain size follows the grain model of
@@ -357,7 +369,7 @@ percentiles, edge widths and texture at four scales.
 | --- | --- | --- | --- |
 | Simulate the chain in physical units | Tone curve plus overlaid grain texture | Overlaid textures read as regular and artificial | More code, slower; every number is checkable |
 | Fixed simulation grid, enlarged to output | Simulate at the file's pixel count | By eye | Detail finer than the grid is given up on purpose |
-| Poisson grain from a catalogue figure | Filtered or band-limited noise | Fitted models of real film; the grain model of an open simulator | No direct control of grain "size"; it follows from film width and grid |
+| Poisson grain from a catalogue figure | Filtered or band-limited noise | Fitted models of real film; the grain model of an open simulator | Counting gives grain no size of its own; one is set separately, as a look (`--grain-um`) |
 | Finish at a darkroom print with house tones | Finish at the simulated press | By eye; measurement | Skips the halftone, which the scans cannot resolve anyway |
 | Long-tailed softness | Gaussian | Fit of 54 curves; comparison | Needs a Fourier-domain filter |
 | Softness of 5 micrometres on the film and 7 at the enlarger | 10 on the film alone, which lands on the book's edge widths | By eye | Grain is softened with the picture |
@@ -392,7 +404,8 @@ set a default shows the references alongside the candidates.
 - **Grain from shaped noise.** Noise with a cloud-like spectrum looked mottled; noise
   limited to one band of frequencies gave grain of a single blob size, which was
   unpleasant to look at. Fitted models of real film show power falling steadily with
-  frequency and no preferred size, which is what counting statistics give.
+  frequency and no preferred size. Counting statistics alone give equal power at every
+  frequency the grid holds; a Gaussian size (`--grain-um`) makes it fall steadily.
 - **"No open simulator has black-and-white film data."** Wrong. Several do, and one of
   them supplies this tool's data.
 - **"The scans preserve the page's ink black."** A units mistake between encoded and

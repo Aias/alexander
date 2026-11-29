@@ -1,6 +1,6 @@
 //! The CPU-side maths against values dumped from twb2.py (tests/make_fixtures.py).
 use alexander_studio::film::{contrast_index, curve_gamma, curve_x, interp, Dev, Film, FilmKind};
-use alexander_studio::plan::soften_error;
+use alexander_studio::plan::{grain_size_gain, soften_error};
 use alexander_studio::tone::{compress_tau, lin_to_srgb, HOUSE_LUT_N};
 use alexander_studio::tone::{house_lut, Paper};
 use serde_json::Value;
@@ -58,6 +58,14 @@ fn paper_and_print() {
     close("tau 1.2", compress_tau(range, 1.2).unwrap(), fx["misc"]["tau_2.1_1.2"].as_f64().unwrap(), 1e-9);
     let near = fx["misc"]["tau_near"].as_f64().unwrap();
     close("tau near the range", compress_tau(range, range - 1e-3).unwrap(), near, 1e-9 * near);
+}
+
+#[test]
+fn grain_size() {
+    for case in fixture()["misc"]["grain_size_gain"].as_array().unwrap() {
+        let v = |i: usize| case[i].as_f64().unwrap();
+        close("grain size gain", grain_size_gain(v(0), v(1)), v(2), 1e-9);
+    }
 }
 
 #[test]

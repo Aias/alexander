@@ -37,6 +37,8 @@ for k in (20, 10, 5):
     read = D.reshape(300, k, 300, k).mean(axis=(1, 3))
     check(f"pixel {um:.2f} um: mean density", float(D.mean()), 1.0, 0.01)
     check(f"pixel {um:.2f} um: rms granularity", float(read.std() * 1000), 17.0, 0.4)
+    read = twb2.size_grain(np.full_like(D, 1.0), D, um, 12.0).reshape(300, k, 300, k).mean(axis=(1, 3))
+    check(f"pixel {um:.2f} um: rms granularity with grain 12 um in size", float(read.std() * 1000), 17.0, 0.4)
 D = twb2.add_grain(np.full((2000, 2000), 1.0, np.float32), 4.2, 1.0, np.random.default_rng(0))
 z = (D - D.mean()) / D.std()
 print(f"   at 4.2 um pixels (48 MP on 35mm): per-pixel sd {D.std():.3f} density, skew {float((z**3).mean()):+.2f}")

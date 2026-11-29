@@ -46,6 +46,7 @@ Useful switches:
 | `--film-mm` | Long edge of the piece of film the picture fills: 36 is a whole 35mm frame, 18 is half-frame, 56 is medium format. Smaller means more grain | 18 |
 | `--dev` | Development time in minutes (Tri-X 6 to 11, Double-X 4 to 12); longer is more contrast. Or a period's recommended development: `norm-1952`, `norm-1956`, `norm-1981`. A longer development wants a softer `--grade` | 7 (Double-X 6) |
 | `--grain` | Granularity relative to the datasheet figure | 1.2 |
+| `--grain-um` | Size of the grain, in micrometres on the film: the width of a blur given to what the grain adds to the negative. The picture is not softened, and the granularity read through the datasheet's aperture stays the same. 0 leaves each cell of the grid its own grain | 0 |
 | `--grain-dev` | How granularity grows with development: the power of the negative's contrast it follows. 1.3 to 1.4 was measured on Double-X; 0 leaves it fixed | 1.4 |
 | `--edge`, `--no-edge` | Strength of development edge effects, relative to the fit to the film's sharpness curve | 1.48 |
 | `--edge-density` | How edge effects grow with the density of the negative. 0 uses the tone difference alone; 1 follows Nelson's measurement, which makes fringes stronger in the light parts of the picture | 0 |
@@ -87,8 +88,9 @@ over a library of photos; see [studio/README.md](studio/README.md).
    stronger in the light parts of the picture than in its shadows.
 4. **Grain.** Each cell of the simulation grid holds a number of grains that follows from
    its area on the film. The number developed is drawn from a Poisson distribution. No
-   texture is added and no noise is filtered: grain strength comes from the film format
-   and its apparent size from the grid. Granularity also rises with development, as
+   texture is added: grain strength comes from the film format and its apparent size
+   from the grid. `--grain-um` gives the grain a size of its own instead, by blurring the
+   density it adds before that joins the picture. Granularity also rises with development, as
    measured on real film: at the default 7 minutes it is about 10% above the datasheet
    figure, which is quoted for a shorter development. In the light tones of the print it
    is scaled down, as the book's pages show less grain there than a straight print does.

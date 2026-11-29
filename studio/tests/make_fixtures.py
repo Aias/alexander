@@ -55,6 +55,7 @@ for own in ([0.085, 0.094, 0.145, 0.93, 0.96], [0.09, 0.2, 0.38, 0.8, 0.9], [0.0
         v = np.linspace(0, 1, 41)
         cases.append({"own": own, "strength": strength, "out": [float(t) for t in np.clip(twb2.house_curve(own, strength)(v), 0, 1)]})
 d["misc"]["house"] = cases
+d["misc"]["grain_size_gain"] = [[s, um, twb2.grain_size_gain(s, um)] for s, um in ((0.3, 9.4), (1.2, 7.0), (4.0, 3.0))]
 json.dump(d, open(os.path.join(OUT, "derived.json"), "w"), indent=1)
 
 # ---- a synthetic scene and its renders without grain ----
@@ -95,6 +96,7 @@ GRAIN_CASES = {
     "default": ["--film-mm", "4.5"],
     "coarse": ["--film-mm", "4.5", "--film", "trix", "--grain", "2", "--grain-light", "1", "--dev", "9"],
     "few_grains": ["--film-mm", "1.2", "--grain-light", "1", "--enlarger-um", "0"],
+    "sized": ["--film-mm", "4.5", "--grain-um", "7", "--enlarger-um", "0"],
 }
 stats = {"levels": LEVELS, "band_px": BW, "height": BH, "margin": 16, "cases": {}}
 for name, extra in GRAIN_CASES.items():

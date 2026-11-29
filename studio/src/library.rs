@@ -587,7 +587,7 @@ pub fn sync_changed(before: &Settings, after: &Settings, target: &mut Settings) 
     // keep this list in step with `Settings`: tests/library check every field
     sync_fields!(before, after, target;
         detail_px, seed, film, frame, crop, film_mm, filter, lens_um, lens_exponent, halation, halation_um,
-        ev, auto_ev, auto_ev_target, dev, grain, grain_light, grain_dev, edge, edge_density, no_edge,
+        ev, auto_ev, auto_ev_target, dev, grain, grain_um, grain_light, grain_dev, edge, edge_density, no_edge,
         grade, print_ev, print_grey, enlarger_um, house,
         copy_blur, copy_gain, copy_drop, copy_fill, copy_ink,
         repro, page_mm, ppi, lpi, ink_density, dot_gain, min_dot, copy_blur_mm, paper_scatter_mm,

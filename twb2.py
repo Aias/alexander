@@ -349,6 +349,24 @@ def add_grain(D, um, scale, rng):
     return (rng.poisson(N * prob / sat).astype(F) * (FILM_DMAX / N) * sat).astype(F)
 
 
+def grain_size_gain(sigma_px, um):
+    """Factor that keeps the reading through the catalogue's aperture, taken as a square of
+    the same area, when grain on pixels of `um` is blurred by `sigma_px`."""
+    r = int(3.5 * sigma_px + 0.5)
+    g = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma_px) ** 2)
+    g /= g.sum()
+    k = math.sqrt(APERTURE_UM2) / um
+    return k / float((np.maximum(k - np.abs(np.arange(-2 * r, 2 * r + 1)), 0.0) * np.correlate(g, g, "full")).sum())
+
+
+def size_grain(D, G, um, sigma_um):
+    """Give the grain a size of its own: what the grainy negative `G` adds to the picture
+    `D` is spread by a Gaussian of `sigma_um` on the film, and the picture is left as it is."""
+    if sigma_um / um < 0.15:
+        return G
+    return np.maximum(D + grain_size_gain(sigma_um / um, um) * blur(G - D, sigma_um / um), 0.0).astype(F)
+
+
 def film_exposure(rgb, p, weights=None):
     """Linear RGB -> the exposure the film receives, scaled so a metered grey is 0.18.
     `weights` overrides the film's colour response (used to show a plain conversion)."""
@@ -420,7 +438,7 @@ def expose_and_develop(rgb, p, um, rng, keep_clean=False):
 
     clean = D if keep_clean else None
     if p.grain > 0:
-        D = add_grain(D, um, p.grain * development_grain(p), rng)
+        D = size_grain(D, add_grain(D, um, p.grain * development_grain(p), rng), um, p.grain_um)
 
     return (D, ref, clean) if keep_clean else (D, ref)
 
@@ -744,6 +762,11 @@ def parser():
                         "longer = more contrast), or a period's recommended development: norm-1952, "
                         "norm-1956 or norm-1981. A longer development wants a softer --grade")
     g.add_argument("--grain", type=float, default=1.2, help="granularity relative to the film's datasheet figure")
+    g.add_argument("--grain-um", type=float, default=0.0,
+                   help="size of the grain: the width, in micrometres on the film, of a Gaussian that "
+                        "what the grain adds to the negative is spread by. The picture is not softened "
+                        "and the reading through the catalogue's aperture is kept. 0 leaves each cell "
+                        "of the grid its own grain [tuned]")
     g.add_argument("--grain-light", type=float, default=0.45,
                    help="grain kept in the light tones of the print, relative to a straight print (1). "
                         "0.6 brings the fall-off from dark mid-tones to light ones close to the one "

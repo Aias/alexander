@@ -40,6 +40,8 @@ pub struct GrainPlan {
     pub on: bool,
     pub grains_per_px: f32,
     pub seed: u32,
+    pub size_sigma: f64,
+    pub size_gain: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -222,10 +224,13 @@ impl Planner {
         };
 
         // grain
+        let size_sigma = s.grain_um.max(0.0) / um;
         let grain = GrainPlan {
             on: s.grain > 0.0,
             grains_per_px: if s.grain > 0.0 { (um * um / Film::grain_area_um2(film.rms_granularity * s.grain * dev_grain)) as f32 } else { 0.0 },
             seed: s.seed,
+            size_sigma,
+            size_gain: if size_sigma >= 0.15 { grain_size_gain(size_sigma, um) as f32 } else { 1.0 },
         };
 
         // print
@@ -296,6 +301,15 @@ pub fn gauss_kernel(sigma: f64) -> Vec<f64> {
     let s: f64 = w.iter().sum();
     w.iter_mut().for_each(|v| *v /= s);
     w
+}
+
+/// Factor that keeps the reading through the catalogue's aperture, taken as a square of the
+/// same area, when grain on cells of `um` is blurred by `sigma` cells.
+pub fn grain_size_gain(sigma: f64, um: f64) -> f64 {
+    let g = gauss_kernel(sigma);
+    let k = crate::film::APERTURE_UM2.sqrt() / um;
+    let read: f64 = (0..g.len()).map(|lag| (k - lag as f64).max(0.0) * if lag == 0 { 1.0 } else { 2.0 } * g.iter().zip(&g[lag..]).map(|(a, b)| a * b).sum::<f64>()).sum();
+    k / read
 }
 
 /// Response of a Gaussian, as the engine draws it, at frequency f (cycles per pixel).

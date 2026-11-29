@@ -192,7 +192,8 @@ fn fs_develop(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 }
 
 // ---------- grain: developed grains per pixel are Poisson ---------------------------
-// v0 = (grains per pixel, seed). Output: transmission of the negative, with grain and without.
+// v0 = (grains per pixel, seed, added). Output: transmission of the negative, with grain and
+// without; with `added` set, the density the grain adds.
 
 fn pcg(v: u32) -> u32 {
     let s = v * 747796405u + 2891336453u;
@@ -258,6 +259,19 @@ fn fs_grain(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         let q = rand(vec2<u32>(pos.xy), u32(u.v[0].y));
         d = poisson(n * prob / sat, q) * (3.4 / n) * sat;
     }
+    if (u.v[0].z > 0.0) {
+        return vec4<f32>(d - d0, 0.0, 0.0, 1.0);
+    }
+    return vec4<f32>(exp(-d * LN10), exp(-d0 * LN10), 0.0, 1.0);
+}
+
+// ---------- grain of a size: the density it adds, blurred, joins the picture --------
+// v0 = (gain). t0 density without grain, t1 the blurred density the grain adds
+
+@fragment
+fn fs_grain_size(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let d0 = textureLoad(t0, vec2<i32>(pos.xy), 0).r;
+    let d = max(d0 + u.v[0].x * textureLoad(t1, vec2<i32>(pos.xy), 0).r, 0.0);
     return vec4<f32>(exp(-d * LN10), exp(-d0 * LN10), 0.0, 1.0);
 }
 

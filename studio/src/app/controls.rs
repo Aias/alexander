@@ -380,7 +380,7 @@ fn knobs(ui: &mut Ui, s: &mut Settings, bordered: bool, strip: &mut Vec<Knob>) {
         toggles(ui, "Filter", "", &mut s.filter, d.filter, &[(Filter::None, "None", ""), (Filter::Yellow, "Yellow", ""), (Filter::Orange, "Orange", ""), (Filter::Red, "Red", "")]);
         Knob::new("Size", "Long edge of film the picture fills, mm. 36 is a full 35mm frame", |s| &mut s.film_mm, 8.0..=72.0, 1).log().show(ui, s, strip);
         let mut grid = s.detail_px as f64;
-        knob(ui, "Grid", "Long edge of the simulation grid, px. With Size, it sets how large the grain is in the frame. 0 is the photo's own size", &mut grid, 0.0..=8192.0, d.detail_px as f64, 0);
+        knob(ui, "Grid", "Long edge of the simulation grid, px. With Size, it sets how large grain of size 0 is in the frame. 0 is the photo's own size", &mut grid, 0.0..=8192.0, d.detail_px as f64, 0);
         s.detail_px = ((grid / 32.0).round() * 32.0).clamp(0.0, 16384.0) as u32;
         let mut kind = match s.dev {
             None => 0,
@@ -432,6 +432,7 @@ fn knobs(ui: &mut Ui, s: &mut Settings, bordered: bool, strip: &mut Vec<Knob>) {
     });
     section(ui, "Grain", true, None, |ui| {
         Knob::new("Amount", "Relative to the datasheet", |s| &mut s.grain, 0.0..=3.0, 2).show(ui, s, strip);
+        Knob::new("Grain size", "Width of the grain on the film, µm. 0 is one cell of the grid", |s| &mut s.grain_um, 0.0..=30.0, 1).show(ui, s, strip);
         Knob::new("In lights", "Grain kept in light tones", |s| &mut s.grain_light, 0.0..=1.0, 2).show(ui, s, strip);
         Knob::new("Growth", "How grain grows with development", |s| &mut s.grain_dev, 0.0..=2.5, 2).show(ui, s, strip);
     });
