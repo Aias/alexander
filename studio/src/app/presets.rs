@@ -86,7 +86,7 @@ impl App {
                 let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
                 if r.hovered() {
                     ui.painter().rect_filled(rect, CORNER, ui.visuals().widgets.hovered.weak_bg_fill);
-                    self.preview_wanted = focus.map(|f| (f, p.look.clone()));
+                    self.preview_wanted = focus.map(|f| (f, self.look_for(f, &p.look)));
                 }
                 ui.painter().text(rect.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, &p.name, body_font(), if r.hovered() { STRONG } else { LABEL });
                 let r = if p.description.is_empty() { r } else { r.on_hover_text(&p.description) };

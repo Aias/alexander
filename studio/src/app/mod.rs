@@ -468,13 +468,18 @@ impl App {
         self.lib.focus.and_then(|f| self.lib.get(f)).and_then(|it| it.look.as_ref())
     }
 
+    /// `look` as photo `id` takes it: with the photo's own crop.
+    fn look_for(&self, id: Id, look: &Settings) -> Settings {
+        Settings { crop: self.lib.get(id).and_then(|it| it.look.as_ref()).and_then(|l| l.crop), ..look.clone() }
+    }
+
     /// Give the selected photos `look`, each keeping its own crop.
     fn set_looks(&mut self, look: Settings) {
         let ids = self.lib.selection();
         self.lib.checkpoint(&ids);
         for id in ids {
-            let crop = self.lib.get(id).and_then(|it| it.look.as_ref()).and_then(|l| l.crop);
-            self.lib.set_look(&[id], Some(Settings { crop, ..look.clone() }));
+            let own = self.look_for(id, &look);
+            self.lib.set_look(&[id], Some(own));
         }
     }
 
