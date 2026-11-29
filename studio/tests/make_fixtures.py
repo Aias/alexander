@@ -88,21 +88,21 @@ for name, extra in CASES.items():
 json.dump({"film_mm": float(FILM_MM), "cases": meta}, open(os.path.join(OUT, "renders.json"), "w"), indent=1)
 
 # ---- flat bands with grain: the statistics a different random source must reproduce ----
-BW, BH, LEVELS = 80, 240, [0.08, 0.2, 0.35, 0.5, 0.7, 0.9]
+BW, BH, LEVELS = 320, 960, [0.08, 0.2, 0.35, 0.5, 0.7, 0.9]
 bands = np.concatenate([np.full((BH, BW), v, np.float32) for v in LEVELS], 1)
 bands_png = os.path.join(OUT, "bands.png")
 Image.fromarray((np.stack([bands] * 3, -1) * 255 + 0.5).astype(np.uint8), "RGB").save(bands_png)
 GRAIN_CASES = {
-    "default": ["--film-mm", "4.5"],
-    "coarse": ["--film-mm", "4.5", "--film", "trix", "--grain", "2", "--grain-light", "1", "--dev", "9"],
-    "few_grains": ["--film-mm", "1.2", "--grain-light", "1", "--enlarger-um", "0"],
-    "sized": ["--film-mm", "4.5", "--grain-um", "7", "--enlarger-um", "0"],
+    "default": ["--film-mm", "18"],
+    "coarse": ["--film-mm", "18", "--film", "trix", "--grain", "2", "--grain-light", "1", "--dev", "9"],
+    "few_grains": ["--film-mm", "4.8", "--grain-light", "1", "--enlarger-um", "2.3"],
+    "sized": ["--film-mm", "18", "--grain-um", "7", "--enlarger-um", "0"],
 }
 stats = {"levels": LEVELS, "band_px": BW, "height": BH, "margin": 16, "cases": {}}
 for name, extra in GRAIN_CASES.items():
     out = os.path.join(OUT, "_grain.png")
     with contextlib.redirect_stdout(io.StringIO()):
-        twb2.main([bands_png, "-o", out, "--house", "0", "--detail-px", "0", "--bits", "16", *extra])
+        twb2.main([bands_png, "-o", out, "--house", "0", "--detail-px", "0", "--lens-um", "0", "--halation", "0", "--no-edge", "--bits", "16", *extra])
     v = np.asarray(Image.open(out), dtype=np.float64) / 65535
     os.remove(out)
     rows = []

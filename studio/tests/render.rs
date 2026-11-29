@@ -125,12 +125,12 @@ fn grain_statistics_match_python() {
     let (bw, margin) = (fx["band_px"].as_u64().unwrap() as usize, fx["margin"].as_u64().unwrap() as usize);
     let mut photo = engine.upload(bands.as_raw(), w, h);
     let mut planner = Planner::new();
-    let flat = Settings { house: 0.0, detail_px: 0, auto_ev: false, ..Settings::default() };
+    let flat = Settings { house: 0.0, detail_px: 0, auto_ev: false, lens_um: 0.0, halation: 0.0, no_edge: true, ..Settings::default() };
     let cases = [
-        ("default", Settings { film_mm: 4.5, ..flat.clone() }),
-        ("coarse", Settings { film_mm: 4.5, film: FilmKind::Trix, grain: 2.0, grain_light: 1.0, dev: Some(Dev::Minutes(9.0)), ..flat.clone() }),
-        ("few_grains", Settings { film_mm: 1.2, grain_light: 1.0, enlarger_um: 0.0, ..flat.clone() }),
-        ("sized", Settings { film_mm: 4.5, grain_um: 7.0, enlarger_um: 0.0, ..flat.clone() }),
+        ("default", Settings { film_mm: 18.0, ..flat.clone() }),
+        ("coarse", Settings { film_mm: 18.0, film: FilmKind::Trix, grain: 2.0, grain_light: 1.0, dev: Some(Dev::Minutes(9.0)), ..flat.clone() }),
+        ("few_grains", Settings { film_mm: 4.8, grain_light: 1.0, enlarger_um: 2.3, ..flat.clone() }),
+        ("sized", Settings { film_mm: 18.0, grain_um: 7.0, enlarger_um: 0.0, ..flat.clone() }),
     ];
     let mut failures: Vec<String> = Vec::new();
     for (name, s) in cases {
