@@ -1,12 +1,13 @@
 //! Presets: looks kept under a name and given to the selected photos with a click. Four come
 //! with the app, from the looks the README describes; the rest are the user's own, kept as
 //! look files in the app's data folder, each with a description if it was given one.
-//! Resting the pointer on one shows it on the focused photo without giving it.
+//! Resting the pointer on one shows it on the focused photo without giving it. The heading
+//! carries a menu of the commands that keep a look in a file or copy it out as flags.
 
 use super::theme::{body_font, CORNER, LABEL, STRONG};
-use super::{controls, session, App};
+use super::{controls, session, App, Command};
 use alexander_studio::params::{Repro, Settings};
-use egui::{vec2, Align2, Button, Key, Sense, TextEdit, Ui};
+use egui::{pos2, vec2, Align2, Button, Key, Rect, Sense, TextEdit, Ui};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -76,10 +77,10 @@ fn save(file: &Path, description: &str, look: &Settings) -> std::io::Result<()> 
 }
 
 impl App {
-    pub(super) fn presets_ui(&mut self, ui: &mut Ui) {
+    pub(super) fn presets_ui(&mut self, ui: &mut Ui, actions: &mut Vec<Command>) {
         let focus = self.lib.focus.filter(|f| self.lib.selected().contains(f));
-        let focus_look = focus.and_then(|f| self.lib.get(f)).and_then(|it| it.look.clone());
-        controls::section(ui, "Presets", false, None, |ui| {
+        let focus_look = focus.and_then(|f| self.lib.get(f)).map(|it| it.look.clone());
+        let heading = controls::section(ui, "Presets", false, None, |ui| {
             let mut apply = None;
             let mut changed = false;
             for p in &self.presets {
@@ -156,5 +157,25 @@ impl App {
                 self.presets = load();
             }
         });
+        menu(ui, heading, actions);
     }
+}
+
+fn menu(ui: &mut Ui, heading: Rect, actions: &mut Vec<Command>) {
+    let at = Rect::from_center_size(pos2(heading.right() - 30.0, heading.center().y), vec2(26.0, 26.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+        let (r, _) = egui::containers::menu::MenuButton::from_button(Button::new("").min_size(at.size())).ui(ui, |ui| {
+            ui.set_min_width(200.0);
+            for (text, command) in [("Save Look…", Command::SaveLook), ("Load Look…", Command::LoadLook), ("Copy as twb2.py Flags", Command::CopyFlags)] {
+                if ui.button(text).clicked() {
+                    actions.push(command);
+                    ui.close();
+                }
+            }
+        });
+        let colour = ui.style().interact(&r).fg_stroke.color;
+        for dx in [-5.0, 0.0, 5.0] {
+            ui.painter().circle_filled(r.rect.center() + vec2(dx, 0.0), 1.4, colour);
+        }
+    });
 }

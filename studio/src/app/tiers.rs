@@ -64,22 +64,22 @@ impl Resident {
         w as u64 * h as u64 * (4 + 18 * k * k + 4 * self.photo.has_before() as u64)
     }
 
-    /// Fit to show: the photo as it is, or a render of its look or of an older one. A
-    /// render of a patch's look is another picture, fit to show for that patch alone.
+    /// Fit to show: a render of its look or of an older one. A render of a patch's look is
+    /// another picture, fit to show for that patch alone.
     fn showable(&self, item: &Item) -> bool {
         let patch = |gen: u64| gen >= PATCH_GEN;
-        item.look.is_none() || self.photo.rendered() && (!self.stale(item) || !patch(item.gen) && !self.gen.is_some_and(patch))
+        self.photo.rendered() && (!self.stale(item) || !patch(item.gen) && !self.gen.is_some_and(patch))
     }
 
     fn stale(&self, item: &Item) -> bool {
-        item.look.is_some() && self.gen != Some(item.gen)
+        self.gen != Some(item.gen)
     }
 }
 
 #[derive(Clone, PartialEq)]
 struct DrawKey {
     tier: Tier,
-    /// Drawn from a render of the current look (or of no look), not an older one kept on
+    /// Drawn from a render of the current look, not an older one kept on
     /// screen while the new one is made.
     complete: bool,
     /// The default look stands in for the photo itself.
@@ -156,7 +156,7 @@ pub struct Tiers {
     previews: u64,
     /// The look each patch of the test strip shows and the generation it renders as.
     patches: Vec<(Settings, u64)>,
-    /// Where a view shows the photo itself, a photo with a look shows the default look.
+    /// Where a view shows the photo itself, the default look is shown.
     before_default: bool,
 }
 
@@ -194,8 +194,7 @@ impl Tiers {
 
     /// Long edge of the full grid a photo is shown and exported at.
     pub fn grid_long(&self, item: &Item) -> u32 {
-        let detail = item.look.as_ref().map_or(Settings::default().detail_px, |l| l.detail_px);
-        load::grid_long(detail, item.original, self.max_dim())
+        load::grid_long(item.look.detail_px, item.original, self.max_dim())
     }
 
     pub fn grid_size(&self, item: &Item) -> (u32, u32) {
@@ -226,9 +225,9 @@ impl Tiers {
         self.before_default = on;
     }
 
-    /// Whether the default look stands in for `item` where a drawing shows the photo itself.
-    fn shows_default(&self, item: &Item, photo_shown: bool) -> bool {
-        self.before_default && photo_shown && item.look.is_some()
+    /// Whether the default look stands in where a drawing shows the photo itself.
+    fn shows_default(&self, photo_shown: bool) -> bool {
+        self.before_default && photo_shown
     }
 
     /// `item` as a render shows it: under the look of `patch` of the test strip, or with
@@ -239,7 +238,7 @@ impl Tiers {
             (None, Some((id, look, gen))) if *id == item.id => (look, gen),
             _ => return Cow::Borrowed(item),
         };
-        Cow::Owned(Item { look: Some(look.clone()), gen: *gen, ..item.clone() })
+        Cow::Owned(Item { look: look.clone(), gen: *gen, ..item.clone() })
     }
 
     /// The texture of a surface that has been drawn.
@@ -365,14 +364,14 @@ impl Tiers {
                         }
                         continue;
                     }
-                    if !self.ensure(Tier::Proxy, item, may_render, r.rank == 0, self.shows_default(item, before)) {
+                    if !self.ensure(Tier::Proxy, item, may_render, r.rank == 0, self.shows_default(before)) {
                         pending = true;
                     }
                     self.draw_thumb(item, r.size, before);
                 }
                 Want::Canvas { canvas, grid } => {
                     let slot = (item.id, r.patch.map_or(Part::Canvas, Part::Patch));
-                    let canvas = if before || item.look.is_none() { Canvas { source: Canvas::PHOTO, ..canvas } } else { canvas };
+                    let canvas = if before { Canvas { source: Canvas::PHOTO, ..canvas } } else { canvas };
                     let long = grid.0.max(grid.1);
                     // a canvas the proxy has pixels enough for is drawn from the proxy
                     let wants_full = (long as f32) > canvas.scale * 1.15 * item.proxy.as_ref().map_or(0, |p| p.w.max(p.h)) as f32 || canvas.scale < 1.0;
@@ -390,7 +389,7 @@ impl Tiers {
                         continue;
                     }
                     let mut tier = Tier::Proxy;
-                    let default = self.shows_default(item, canvas.source != Canvas::RENDER);
+                    let default = self.shows_default(canvas.source != Canvas::RENDER);
                     if wants_full {
                         let have = self.fulls.get(&item.id).map(|f| f.photo.size());
                         let fits = self.fulls_needed() + (long as u64 * long as u64 * 14) < FULL_BUDGET;
@@ -452,7 +451,7 @@ impl Tiers {
         let map = if tier == Tier::Proxy { &mut self.proxies } else { &mut self.fulls };
         let Some(res) = map.get_mut(&item.id) else { return false };
         res.used = frame;
-        let Some(look) = &item.look else { return true };
+        let look = &item.look;
         let planner = &mut self.planners[tier as usize];
         if default && !res.photo.has_before() {
             if !may_render {
@@ -534,19 +533,15 @@ impl Tiers {
         s.key = Some(key);
     }
 
-    fn view_of(res: &Resident, item: &Item) -> ViewPlan {
-        match (&item.look, &res.plan) {
-            (Some(_), Some(p)) => p.view.clone(),
-            _ => default_view(),
-        }
+    fn view_of(res: &Resident) -> ViewPlan {
+        res.plan.as_ref().map_or_else(default_view, |p| p.view.clone())
     }
 
     /// The key of a thumbnail of `item` drawn from a current render.
     fn thumb_key(&self, item: &Item, size: [u32; 2], before: bool) -> Option<DrawKey> {
         let p = item.proxy.as_ref()?;
-        let source = before || item.look.is_none();
-        let canvas = thumb_canvas(item, (p.w, p.h), size, source);
-        Some(DrawKey { tier: Tier::Proxy, complete: true, before_default: self.shows_default(item, before), gen: item.gen, canvas: canvas_bits(&canvas), size })
+        let canvas = thumb_canvas(item, (p.w, p.h), size, before);
+        Some(DrawKey { tier: Tier::Proxy, complete: true, before_default: self.shows_default(before), gen: item.gen, canvas: canvas_bits(&canvas), size })
     }
 
     /// The key of a canvas of `item` drawn from a current render at `tier`. A full grid
@@ -557,7 +552,7 @@ impl Tiers {
             Tier::Full => grid.0,
         };
         let c = scaled(canvas, pw, grid);
-        Some(DrawKey { tier, complete: true, before_default: self.shows_default(item, c.source != Canvas::RENDER), gen: item.gen, canvas: canvas_bits(&c), size })
+        Some(DrawKey { tier, complete: true, before_default: self.shows_default(c.source != Canvas::RENDER), gen: item.gen, canvas: canvas_bits(&c), size })
     }
 
     /// Mark a photo on the GPU as needed this frame, so it is not let go of.
@@ -573,11 +568,10 @@ impl Tiers {
         if !res.showable(item) {
             return;
         }
-        let source = before || item.look.is_none();
-        let canvas = thumb_canvas(item, res.photo.size(), size, source);
-        let default = self.shows_default(item, before);
+        let canvas = thumb_canvas(item, res.photo.size(), size, before);
+        let default = self.shows_default(before);
         let key = DrawKey { tier: Tier::Proxy, complete: !res.stale(item) && (!default || res.photo.has_before()), before_default: default, gen: item.gen, canvas: canvas_bits(&canvas), size };
-        let view = Self::view_of(res, item);
+        let view = Self::view_of(res);
         self.draw_into((item.id, Part::Thumb), Tier::Proxy, key, canvas, view, wgpu::FilterMode::Linear);
     }
 
@@ -592,9 +586,9 @@ impl Tiers {
             return;
         }
         let c = scaled(canvas, res.photo.size().0, grid);
-        let default = self.shows_default(item, c.source != Canvas::RENDER);
+        let default = self.shows_default(c.source != Canvas::RENDER);
         let key = DrawKey { tier, complete: !res.stale(item) && (!default || res.photo.has_before()), before_default: default, gen: item.gen, canvas: canvas_bits(&c), size };
-        let view = Self::view_of(res, item);
+        let view = Self::view_of(res);
         self.draw_into(slot, tier, key, c, view, wgpu::FilterMode::Nearest);
     }
 
@@ -636,11 +630,11 @@ impl Tiers {
     }
 
     /// The finished picture of `item` at its full grid, as display values, for export.
-    /// None until the full grid has arrived (it is then asked for).
-    pub fn export_pixels(&mut self, item: &Item, planner: &mut Planner) -> Result<Option<Display>, Vec<(Id, u32)>> {
+    /// The loads to ask for when the full grid has not arrived.
+    pub fn export_pixels(&mut self, item: &Item, planner: &mut Planner) -> Result<Display, Vec<(Id, u32)>> {
         let grid = self.grid_size(item);
         let long = self.grid_long(item);
-        let Some(look) = &item.look else { return Ok(None) };
+        let look = &item.look;
         match self.fulls.get_mut(&item.id) {
             Some(res) if res.photo.size().0.max(res.photo.size().1) == long => {
                 res.used = self.frame;
@@ -651,7 +645,7 @@ impl Tiers {
                 res.gen = Some(item.gen);
                 let (origin, (w, h), angle) = within(item, grid);
                 let canvas = Canvas { origin, scale: 1.0, source: Canvas::RENDER, clip: false, angle };
-                Ok(Some((w, h, self.engine.read_canvas(&mut res.photo, &view, &canvas, w, h))))
+                Ok((w, h, self.engine.read_canvas(&mut res.photo, &view, &canvas, w, h)))
             }
             _ => {
                 if self.loading.contains(&(item.id, long)) {
@@ -668,16 +662,15 @@ impl Tiers {
     pub fn histogram(&mut self, item: &Item, before: bool) -> Option<&[f32]> {
         let shown = self.shown_item(item, None);
         let item = &*shown;
-        let source = before || item.look.is_none();
-        let default = self.shows_default(item, before);
-        let key = (item.id, item.gen, source, default);
+        let default = self.shows_default(before);
+        let key = (item.id, item.gen, before, default);
         if self.histogram.as_ref().is_none_or(|h| h.0 != key) {
             item.proxy.as_ref()?;
             self.ensure(Tier::Proxy, item, true, false, default);
             let res = self.proxies.get_mut(&item.id)?;
-            let view = Self::view_of(res, item);
+            let view = Self::view_of(res);
             let (origin, (w, h), angle) = within(item, res.photo.size());
-            let canvas = Canvas { origin, scale: 2.0, source: if source { Canvas::PHOTO } else { Canvas::RENDER }, clip: false, angle };
+            let canvas = Canvas { origin, scale: 2.0, source: if before { Canvas::PHOTO } else { Canvas::RENDER }, clip: false, angle };
             let values = self.engine.read_canvas(&mut res.photo, &view, &canvas, w.div_ceil(2), h.div_ceil(2));
             let mut bins = vec![0.0; HISTOGRAM_BINS];
             for v in values.chunks(4).filter(|v| v[3] > 0.0) {

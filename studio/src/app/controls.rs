@@ -1,5 +1,5 @@
-//! The controls panel: the histogram, the process switch, the knobs in sections and the
-//! look commands. It edits one `Settings`; the change is carried over to every selected photo.
+//! The controls panel: the histogram, the knobs in sections and the look commands. It edits
+//! one `Settings`; the change is carried over to every selected photo.
 //! Each knob of the look carries the switch that puts its setting on the test strip.
 
 use super::help::help;
@@ -28,22 +28,18 @@ impl App {
             egui::Frame::NONE.inner_margin(EDGE).show(ui, |ui| self.crop_ui(ui));
             return;
         }
-        let processed = focus.is_some_and(|it| it.look.is_some());
         let bordered = focus.is_some_and(|it| it.frame.is_some());
-        let mut s = focus.map(|it| it.settings()).unwrap_or_default();
+        let mut s = focus.map(|it| it.look.clone()).unwrap_or_default();
         let enabled = focus.is_some();
         let can_paste = self.clipboard.is_some();
-        ui.add_space(10.0);
-        egui::Frame::NONE.inner_margin(EDGE).show(ui, |ui| ui.add_enabled_ui(enabled, |ui| header(ui, processed, actions)));
-        ui.add_space(6.0);
         egui::Panel::bottom("look").frame(egui::Frame::NONE.inner_margin(Margin { top: 8, ..EDGE })).show(ui, |ui| {
-            ui.add_enabled_ui(enabled, |ui| footer(ui, processed, can_paste, actions));
+            ui.add_enabled_ui(enabled, |ui| footer(ui, can_paste, actions));
         });
         let before = s.clone();
         let tested = self.test_strip.len();
         egui::ScrollArea::vertical().auto_shrink([false, false]).content_margin(EDGE).show(ui, |ui| {
             ui.add_enabled_ui(enabled, |ui| {
-                self.presets_ui(ui);
+                self.presets_ui(ui, actions);
                 knobs(ui, &mut s, bordered, &mut self.test_strip);
             });
         });
@@ -96,43 +92,16 @@ fn histogram(ui: &mut Ui, bins: Option<&[f32]>, clipping: &mut bool) {
     }
 }
 
-/// The process switch and the commands for looks as files.
-fn header(ui: &mut Ui, processed: bool, actions: &mut Vec<Command>) {
-    ui.horizontal(|ui| {
-        let mut on = processed;
-        ui.add_sized([ui.available_width() - 34.0, 26.0], |ui: &mut Ui| segmented(ui, &mut on, &[(false, "Original", "V"), (true, "Film", "V")]));
-        if on != processed {
-            actions.push(Command::Process(Some(on)));
-        }
-        let (r, _) = egui::containers::menu::MenuButton::from_button(Button::new("").min_size(vec2(26.0, 26.0))).ui(ui, |ui| {
-            ui.set_min_width(200.0);
-            let mut item = |ui: &mut Ui, text: &str, enabled: bool, a: Command| {
-                if ui.add_enabled(enabled, Button::new(text)).clicked() {
-                    actions.push(a);
-                    ui.close();
-                }
-            };
-            item(ui, "Save Look…", processed, Command::SaveLook);
-            item(ui, "Load Look…", true, Command::LoadLook);
-            item(ui, "Copy as twb2.py Flags", processed, Command::CopyFlags);
-        });
-        let colour = ui.style().interact(&r).fg_stroke.color;
-        for dx in [-5.0, 0.0, 5.0] {
-            ui.painter().circle_filled(r.rect.center() + vec2(dx, 0.0), 1.4, colour);
-        }
-    });
-}
-
-fn footer(ui: &mut Ui, processed: bool, can_paste: bool, actions: &mut Vec<Command>) {
+fn footer(ui: &mut Ui, can_paste: bool, actions: &mut Vec<Command>) {
     ui.horizontal(|ui| {
         let mut button = |ui: &mut Ui, text: &str, keys: &str, enabled: bool, a: Command| {
             if ui.add_enabled(enabled, Button::new(text).min_size(vec2(64.0, 24.0))).on_hover_text(keys).clicked() {
                 actions.push(a);
             }
         };
-        button(ui, "Copy", "⇧⌘C", processed, Command::CopyLook);
+        button(ui, "Copy", "⇧⌘C", true, Command::CopyLook);
         button(ui, "Paste", "⇧⌘V", can_paste, Command::PasteLook);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| button(ui, "Reset", "⇧⌘R", processed, Command::ResetLook));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| button(ui, "Reset", "⇧⌘R", true, Command::ResetLook));
     });
 }
 
@@ -377,8 +346,8 @@ pub(super) fn title(ui: &mut Ui, name: &str, sense: Sense) -> (Rect, egui::Respo
 }
 
 /// A section of knobs under a heading that opens and closes it. With `switch` the heading
-/// carries a checkbox that turns the section's effect on and off.
-pub(super) fn section(ui: &mut Ui, name: &str, open: bool, switch: Option<&mut bool>, add: impl FnOnce(&mut Ui)) {
+/// carries a checkbox that turns the section's effect on and off. Returns the heading's rectangle.
+pub(super) fn section(ui: &mut Ui, name: &str, open: bool, switch: Option<&mut bool>, add: impl FnOnce(&mut Ui)) -> Rect {
     let mut state = CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id(name), open);
     let (rect, r) = title(ui, name, Sense::click());
     if r.clicked() {
@@ -396,6 +365,7 @@ pub(super) fn section(ui: &mut Ui, name: &str, open: bool, switch: Option<&mut b
         ui.add_enabled_ui(on, add);
         ui.add_space(12.0);
     });
+    rect
 }
 
 fn knobs(ui: &mut Ui, s: &mut Settings, bordered: bool, strip: &mut Vec<Knob>) {

@@ -13,8 +13,7 @@ use std::time::{Duration, Instant};
 struct Photo {
     path: PathBuf,
     copy: u32,
-    look: Option<Settings>,
-    stash: Option<Settings>,
+    look: Settings,
     starred: bool,
 }
 
@@ -64,7 +63,7 @@ impl App {
     /// Open the library as the last session left it.
     pub(super) fn restore_session(&mut self) {
         let Some(s) = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice::<Session>(&b).ok()) else { return };
-        let ids: Vec<Id> = s.photos.into_iter().map(|p| self.lib.restore(p.path, p.copy, p.look, p.stash, p.starred)).collect();
+        let ids: Vec<Id> = s.photos.into_iter().map(|p| self.lib.restore(p.path, p.copy, p.look, p.starred)).collect();
         for &id in &ids {
             if let Some(it) = self.lib.get(id) {
                 let path = it.path.clone();
@@ -100,7 +99,7 @@ impl App {
         }
         let place = |id: Id| self.lib.position(id);
         let s = Session {
-            photos: self.lib.items().iter().map(|it| Photo { path: it.path.clone(), copy: it.copy, look: it.look.clone(), stash: it.stash.clone(), starred: it.starred }).collect(),
+            photos: self.lib.items().iter().map(|it| Photo { path: it.path.clone(), copy: it.copy, look: it.look.clone(), starred: it.starred }).collect(),
             selected: self.lib.selection().into_iter().filter_map(place).collect(),
             focus: self.lib.focus.and_then(place),
             mode: self.mode,

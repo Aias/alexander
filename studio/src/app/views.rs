@@ -186,7 +186,6 @@ impl App {
             let ids = self.lib.selection();
             let items: Vec<&Item> = ids.iter().filter_map(|&i| self.lib.get(i)).collect();
             let paths: Vec<String> = items.iter().map(|it| it.path.display().to_string()).collect();
-            let off = items.iter().any(|it| it.look.is_none());
             let unstarred = items.iter().any(|it| !it.starred);
             if self.mode != Mode::Detail {
                 self.entry(ui, "Open in Detail", "↩", Command::View(Mode::Detail));
@@ -201,7 +200,6 @@ impl App {
             self.entry(ui, "Create Virtual Copy", "⌘'", Command::VirtualCopy);
             ui.separator();
             self.entry(ui, if unstarred { "Star" } else { "Remove Star" }, "S", Command::Star);
-            self.entry(ui, if off { "Turn Film On" } else { "Turn Film Off" }, "V", Command::Process(None));
             self.entry(ui, "Copy Look", "⇧⌘C", Command::CopyLook);
             self.entry(ui, "Paste Look", "⇧⌘V", Command::PasteLook);
             self.entry(ui, "Reset Look", "⇧⌘R", Command::ResetLook);
@@ -306,15 +304,10 @@ impl App {
         if named {
             let colour = if selected { STRONG } else { LABEL };
             let y = cell.max.y - name_h / 2.0 - 4.0;
-            let mark = self.film_mark.as_ref().filter(|_| item.look.is_some()).map(|t| (t.id(), t.aspect_ratio() * 11.0));
-            let badge_w = mark.map_or(0.0, |(_, w)| w + 6.0);
             let mut job = LayoutJob::simple_singleline(item.title(), small_font(), colour);
-            job.wrap = TextWrapping::truncate_at_width(inner.width() - badge_w);
+            job.wrap = TextWrapping::truncate_at_width(inner.width());
             let name = ui.fonts_mut(|f| f.layout_job(job));
             ui.painter().galley(pos2(inner.min.x, y - name.size().y / 2.0), name, colour);
-            if let Some((t, w)) = mark {
-                ui.painter().image(t, Rect::from_min_size(pos2(inner.max.x - w, y - 5.5), vec2(w, 11.0)), uv(), colour);
-            }
         }
         if focused && selected {
             ui.painter().rect_stroke(cell, CORNER, Stroke::new(1.5f32, STRONG), StrokeKind::Inside);

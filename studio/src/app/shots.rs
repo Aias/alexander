@@ -65,7 +65,7 @@ impl Shots {
                 self.step += 1;
             }
             2 if settled && !app.lib.is_empty() => {
-                // a few photos selected, three of them given the process, and a virtual copy
+                // a few photos selected and a virtual copy
                 app.lib.duplicate(&[app.lib.items()[1].id]);
                 let ids: Vec<u64> = app.lib.items().iter().map(|it| it.id).collect();
                 app.lib.click(ids[0]);
@@ -74,8 +74,6 @@ impl Shots {
                 }
                 app.lib.focus = Some(ids[0]);
                 app.lib.toggle_starred(&[ids[0], ids[2]]);
-                let processed: Vec<u64> = ids.iter().take(3).copied().collect();
-                app.lib.set_look(&processed, Some(Settings::default()));
                 app.mode = Mode::Grid;
                 self.step += 1;
             }
@@ -101,7 +99,7 @@ impl Shots {
             10 => {
                 // a late-stage knob: only the print and what follows should be redone
                 let id = app.lib.focus.unwrap();
-                let before = app.lib.get(id).unwrap().look.clone().unwrap();
+                let before = app.lib.get(id).unwrap().look.clone();
                 let after = Settings { grade: before.grade + 1.0, ..before.clone() };
                 app.lib.apply_change(&[id], &before, &after);
                 app.zoom = None;

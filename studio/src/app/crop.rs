@@ -131,17 +131,18 @@ impl App {
     /// Give the photo the crop drawn, as one step undo takes back.
     pub(super) fn finish_crop(&mut self) {
         let Some(e) = self.cropping.take() else { return };
-        let Some(mut look) = self.lib.get(e.id).and_then(|it| it.look.clone()) else { return };
+        let Some(mut look) = self.lib.get(e.id).map(|it| it.look.clone()) else { return };
         look.crop = (e.crop != WHOLE).then_some(e.crop);
         self.lib.checkpoint(&[e.id]);
-        self.lib.set_look(&[e.id], Some(look));
+        self.lib.set_look(&[e.id], look);
     }
 
     /// Slide photo `id` `by` grid pixels under its crop, the whole of a drag as one step
     /// undo takes back.
     pub(super) fn slide(&mut self, id: Id, by: Vec2) {
         let Some(item) = self.lib.get(id) else { return };
-        let (Some(crop), Some(mut look)) = (item.crop(), item.look.clone()) else { return };
+        let Some(crop) = item.crop() else { return };
+        let mut look = item.look.clone();
         let (w, h) = self.tiers.grid_size(item);
         let next = slid(crop, by, w as f64, h as f64);
         if next == crop {
@@ -152,7 +153,7 @@ impl App {
             self.lib.checkpoint(&[id]);
             self.edit_open = true;
         }
-        self.lib.set_look(&[id], Some(look));
+        self.lib.set_look(&[id], look);
     }
 
     /// The panel while cropping: the frame's aspect, the photo's angle and the way out.

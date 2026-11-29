@@ -30,7 +30,7 @@ picked again lands in the same place and opens once. Exports of these copies go 
 Pictures unless another folder is chosen. Beside the Open buttons a bar counts the photos
 copied from Photos and then the photos opened, until all of them are in. The library shows every photo; click to select, ⌘-click to add
 or remove one, ⇧-click to select a run. The panel on the right edits the look of every
-selected photo at once. Original shows the photo as it is; Film applies the process.
+selected photo at once. Every photo has a look, which starts as the default.
 Moving a knob changes that knob on all selected photos and leaves their other knobs as
 they are, so photos can share some settings and differ in others. The histogram at the
 top of the panel counts the tones of the focused photo as it is shown, from its 640 px
@@ -61,8 +61,7 @@ and Survey, Fit or Fill, and in Grid the thumbnail size; in Detail the zoom. Fit
 each thumbnail, in the grid and the filmstrip, whole inside its cell; Fill covers the cell
 with it and cuts off what is over. Survey always shows its photos whole.
 
-A cell names its photo; on macOS the SF Symbol for film beside the name marks a photo
-the process is on for. A star marks the photos worth keeping. It shows in the top-right corner of a starred photo's
+A cell names its photo. A star marks the photos worth keeping. It shows in the top-right corner of a starred photo's
 cell, and under the pointer in that corner of any other, where a click stars that photo
 alone. In Detail the star in the bar under the photo, or S, stars the photo shown.
 Starred Only at the left of the bar shows only the starred photos; the arrow keys, ⇧-click and
@@ -73,14 +72,14 @@ Survey and Detail, with the photo itself left of a divider and the render right 
 the divider to move it, double-click it to put it back in the middle, and press Swap to
 put the photo itself on the right. Moving the divider draws the picture again without
 rendering it again. Default Look (`⇧\`), in the bar while comparing, compares with the
-Default preset instead: Before and Split show each photo that has a look as the Default
-preset renders it, to see what the look changes.
+Default preset instead: Before and Split show each photo as the Default preset renders
+it, to see what the look changes.
 
 A virtual copy is a second entry for the same file with a look of its own, so that two
 looks of one photo can stand side by side in Survey. It follows its photo in the library
 and is named for it, as in "IMG_1414.jpeg · Copy 1". Opening an export of a photo already
-in the library shows its look on the copy that has it, on the photo when the photo has no
-look, or else on a new virtual copy.
+in the library shows its look on the copy that has it, on the photo when the photo still
+has the default look, or else on a new virtual copy.
 
 The reference (⇧R, or Reference in the rail; as Lightroom's Reference View) shows a picture
 to work against, such as a scanned page of the book, beside the photo being edited. Its
@@ -94,8 +93,7 @@ screen too.
 
 Right-clicking a photo opens a menu of what can be done to it: open it in Detail, show
 it in the Finder, copy its file path, copy its finished picture as an image, make a
-virtual copy, star it, switch the
-process on or off, copy, paste or reset its look, export it, or remove it from the
+virtual copy, star it, copy, paste or reset its look, export it, or remove it from the
 library. As in the Finder, a photo outside the selection becomes the selection first, so
 the commands act on every photo selected. Copy Image copies the photo clicked at the size
 of its simulation grid, cut to the picture inside its border when the look strips it.
@@ -114,7 +112,6 @@ the menu; plain keys go to the window, which leaves them to text being typed.
 | Arrow keys | Next or previous photo; ⇧ extends the selection in the library |
 | ⌘A / ⌘D | Select all / none |
 | Delete or Backspace | Remove from the library (the file stays on disk; ⌘Z puts it back) |
-| V | Switch the process on or off for the selection |
 | S | Star the selection, or in Detail the photo shown, or take the stars away |
 | ⌘' | Make a virtual copy of each selected photo |
 | ⌘R | Show the selected photos in the Finder |
@@ -180,7 +177,7 @@ heading opens or closes it. A setting off its default underlines its name under 
 pointer, and clicking the name restores the default; double-clicking a slider does the
 same. Holding ⌥ over a setting's name shows what it does and where its value comes from. A slider's value, shown to two decimals at most, can also be dragged or typed. Stock, Filter, Border and Finish are
 rows of toggles; the full names of the stocks and finishes are in their tooltips. Copy, Paste and Reset sit under the knobs, and the
-panel's ••• menu saves and loads looks as JSON and copies the look as `twb2.py` flags. In
+••• menu in the Presets heading, as in Lightroom's Presets panel, saves and loads looks as JSON and copies the look as `twb2.py` flags. In
 Detail 100% means one pixel of the simulation grid to one pixel of the screen.
 
 A test strip shows the focused photo in Detail under a run of values of a setting, as a
@@ -207,7 +204,7 @@ or Survey opens Detail. Grid, Minutes and Page size have no switch.
 
 ## Exports
 
-Export (⇧⌘E) writes each selected photo that has a look to a folder of your choice as
+Export (⇧⌘E) writes each selected photo to a folder of your choice as
 `<name>-twb.jpg` or `.png`, adding a number when that name is taken. A source file is never
 overwritten. As in `twb2.py` the picture is resized with Lanczos to the original's long
 edge (or kept at the simulation grid, or a long edge of your choice), stored as 8-bit

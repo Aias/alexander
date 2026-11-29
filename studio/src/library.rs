@@ -48,10 +48,8 @@ pub struct Item {
     pub levels: Option<Levels>,
     /// The picture inside a uniform border, when the photo has one, and its levels.
     pub frame: Option<(Area, Levels)>,
-    /// None shows the photo as it is.
-    pub look: Option<Settings>,
-    /// The look set aside when the process is switched off, given back when it is switched on.
-    pub stash: Option<Settings>,
+    /// The film settings the photo is shown with.
+    pub look: Settings,
     /// Bumped whenever `look` changes, so renders can tell they are stale without comparing settings.
     pub gen: u64,
     pub starred: bool,
@@ -83,18 +81,13 @@ impl Item {
     /// The part of the photo shown and exported: the look's crop, else the picture inside the
     /// border when the look strips it, otherwise None for the whole.
     pub fn crop(&self) -> Option<Crop> {
-        let look = self.look.as_ref()?;
+        let look = &self.look;
         let strip = self.area(look).filter(|_| look.frame == Frame::Strip);
         look.crop.or(strip.map(|a| Crop { left: a.left, top: a.top, right: a.right, bottom: a.bottom, angle: 0.0 }))
     }
 
     pub fn ready(&self) -> bool {
         self.status == Status::Ready
-    }
-
-    /// The settings the photo's knobs show: its look, else the look set aside, else the defaults.
-    pub fn settings(&self) -> Settings {
-        self.look.clone().or_else(|| self.stash.clone()).unwrap_or_default()
     }
 
     /// The file's name, and which copy this is for a virtual copy.
@@ -108,7 +101,7 @@ impl Item {
 }
 
 /// The looks of some photos before a change, for undo.
-pub type Snapshot = Vec<(Id, Option<Settings>, Option<Settings>)>;
+pub type Snapshot = Vec<(Id, Settings)>;
 
 /// A change undo and redo take back.
 enum Step {
@@ -199,12 +192,12 @@ impl Library {
         if self.find_path(&path).is_some() {
             return None;
         }
-        Some(self.restore(path, 0, None, None, false))
+        Some(self.restore(path, 0, Settings::default(), false))
     }
 
     /// Add a photo remembered from an earlier session, with its copy number, its looks and
     /// its star, at the end of the library. It opens like a photo just added.
-    pub fn restore(&mut self, path: PathBuf, copy: u32, look: Option<Settings>, stash: Option<Settings>, starred: bool) -> Id {
+    pub fn restore(&mut self, path: PathBuf, copy: u32, look: Settings, starred: bool) -> Id {
         let id = self.next_id;
         self.next_id += 1;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -215,7 +208,7 @@ impl Library {
             self.shown_index.insert(id, self.shown.len());
             self.shown.push(id);
         }
-        self.items.push(Item { id, copy, path, name, status: Status::Loading, original: (0, 0), proxy: None, levels: None, frame: None, look, stash, gen: 0, starred });
+        self.items.push(Item { id, copy, path, name, status: Status::Loading, original: (0, 0), proxy: None, levels: None, frame: None, look, gen: 0, starred });
         id
     }
 
@@ -474,23 +467,23 @@ impl Library {
     }
 
     /// Show `look` on the photo `id` or a copy of it, as when an export of it is opened: on
-    /// the copy that has that look already, on the photo itself when it has no look, or else
-    /// on a new virtual copy. Returns the photo that shows it.
+    /// the copy that has that look already, on the photo itself when it has the default
+    /// look, or else on a new virtual copy. Returns the photo that shows it.
     pub fn give_look(&mut self, id: Id, look: Settings) -> Id {
         let Some(path) = self.get(id).map(|it| it.path.clone()) else { return id };
-        if let Some(same) = self.items.iter().find(|it| it.path == path && it.look.as_ref() == Some(&look)) {
+        if let Some(same) = self.items.iter().find(|it| it.path == path && it.look == look) {
             return same.id;
         }
-        let target = if self.get(id).is_some_and(|it| it.look.is_none()) { id } else { self.duplicate(&[id]).first().copied().unwrap_or(id) };
+        let target = if self.get(id).is_some_and(|it| it.look == Settings::default()) { id } else { self.duplicate(&[id]).first().copied().unwrap_or(id) };
         self.checkpoint(&[target]);
-        self.set_look(&[target], Some(look));
+        self.set_look(&[target], look);
         target
     }
 
     // ---------- looks ----------------------------------------------------------------------
 
     fn snapshot(&self, ids: &[Id]) -> Snapshot {
-        ids.iter().filter_map(|&id| self.get(id).map(|it| (id, it.look.clone(), it.stash.clone()))).collect()
+        ids.iter().filter_map(|&id| self.get(id).map(|it| (id, it.look.clone()))).collect()
     }
 
     /// Remember the looks of `ids` so the change about to be made can be undone.
@@ -513,10 +506,9 @@ impl Library {
         self.rev += 1;
         let ids: Vec<Id> = snap.iter().map(|s| s.0).collect();
         let inverse = self.snapshot(&ids);
-        for (id, look, stash) in snap {
+        for (id, look) in snap {
             if let Some(it) = self.get_mut(id) {
                 it.look = look;
-                it.stash = stash;
                 it.gen += 1;
             }
         }
@@ -554,7 +546,7 @@ impl Library {
         ids
     }
 
-    pub fn set_look(&mut self, ids: &[Id], look: Option<Settings>) {
+    pub fn set_look(&mut self, ids: &[Id], look: Settings) {
         self.rev += 1;
         for &id in ids {
             if let Some(it) = self.get_mut(id) {
@@ -562,63 +554,23 @@ impl Library {
                     it.look = look.clone();
                     it.gen += 1;
                 }
-                if look.is_none() {
-                    it.stash = None;
-                }
             }
         }
     }
 
-    /// Put the film settings of photos back to the defaults and leave the process on or off.
-    /// A photo shown as it is starts from the defaults when the process is switched on again.
+    /// Put the film settings of photos back to the defaults.
     pub fn reset_looks(&mut self, ids: &[Id]) {
-        self.rev += 1;
-        for &id in ids {
-            if let Some(it) = self.get_mut(id) {
-                if it.look.as_ref().is_some_and(|l| *l != Settings::default()) {
-                    it.look = Some(Settings::default());
-                    it.gen += 1;
-                }
-                it.stash = None;
-            }
-        }
+        self.set_look(ids, Settings::default());
     }
 
     /// Carry the knobs that differ between `before` and `after` over to every photo in
-    /// `ids`, leaving their other knobs alone. A photo with no look starts from the defaults.
+    /// `ids`, leaving their other knobs alone.
     pub fn apply_change(&mut self, ids: &[Id], before: &Settings, after: &Settings) {
         self.rev += 1;
         for &id in ids {
             if let Some(it) = self.get_mut(id) {
-                let mut look = it.look.take().or_else(|| it.stash.take()).unwrap_or_default();
-                sync_changed(before, after, &mut look);
-                it.look = Some(look);
+                sync_changed(before, after, &mut it.look);
                 it.gen += 1;
-            }
-        }
-    }
-
-    /// Switch the process on for all of `ids` when any is off, otherwise off for all.
-    pub fn toggle_process(&mut self, ids: &[Id]) {
-        let any_off = ids.iter().any(|&id| self.get(id).is_some_and(|it| it.look.is_none()));
-        self.set_process(ids, any_off);
-    }
-
-    /// Switch the process on or off. A look switched off is kept and comes back when it is
-    /// switched on again; a photo never processed starts from the defaults.
-    pub fn set_process(&mut self, ids: &[Id], on: bool) {
-        self.rev += 1;
-        for &id in ids {
-            if let Some(it) = self.get_mut(id) {
-                if on && it.look.is_none() {
-                    it.look = Some(it.stash.take().unwrap_or_default());
-                    it.gen += 1;
-                } else if !on {
-                    if let Some(l) = it.look.take() {
-                        it.stash = Some(l);
-                        it.gen += 1;
-                    }
-                }
             }
         }
     }

@@ -129,7 +129,7 @@ pub struct App {
     /// Thumbnails in the grid and the filmstrip fill their cells, cut to them, rather than fit inside.
     fill: bool,
     compare: Compare,
-    /// Before and Split show photos with a look in the default look, not as they are.
+    /// Before and Split show the default look, not the photo as it is.
     before_default: bool,
     /// Split: the divider's place across the picture, from 0 to 1, and whether the photo
     /// itself is on the right.
@@ -167,8 +167,6 @@ pub struct App {
     last_fit: f32,
     /// Library revision and the count of exportable selected photos at it.
     exportable: (u64, usize),
-    /// The mark on a photo with a look: the SF Symbol for film where there is one.
-    film_mark: Option<egui::TextureHandle>,
     /// The rail's icons: Edit, Crop and Reference.
     rail_icons: [Option<egui::TextureHandle>; 3],
     presets: Vec<presets::Preset>,
@@ -241,10 +239,6 @@ impl App {
             frame_times: VecDeque::new(),
             last_fit: 1.0,
             exportable: (u64::MAX, 0),
-            #[cfg(target_os = "macos")]
-            film_mark: symbols::symbol("film", 28).map(|image| cc.egui_ctx.load_texture("film", image, egui::TextureOptions::LINEAR)),
-            #[cfg(not(target_os = "macos"))]
-            film_mark: None,
             #[cfg(target_os = "macos")]
             rail_icons: ["slider.horizontal.3", "crop.rotate", "pip"].map(|name| symbols::symbol(name, 40).map(|image| cc.egui_ctx.load_texture(name, image, egui::TextureOptions::LINEAR))),
             #[cfg(not(target_os = "macos"))]
@@ -430,8 +424,8 @@ impl App {
                 it.proxy = Some(Arc::new(o.proxy));
                 it.levels = Some(o.levels);
                 it.frame = o.frame;
-                if o.look.is_some() {
-                    it.look = o.look;
+                if let Some(look) = o.look {
+                    it.look = look;
                     it.gen += 1;
                 }
                 it.status = Status::Ready;
@@ -465,12 +459,12 @@ impl App {
     // ---------- looks --------------------------------------------------------------------
 
     fn focus_look(&self) -> Option<&Settings> {
-        self.lib.focus.and_then(|f| self.lib.get(f)).and_then(|it| it.look.as_ref())
+        self.lib.focus.and_then(|f| self.lib.get(f)).map(|it| &it.look)
     }
 
     /// `look` as photo `id` takes it: with the photo's own crop.
     fn look_for(&self, id: Id, look: &Settings) -> Settings {
-        Settings { crop: self.lib.get(id).and_then(|it| it.look.as_ref()).and_then(|l| l.crop), ..look.clone() }
+        Settings { crop: self.lib.get(id).and_then(|it| it.look.crop), ..look.clone() }
     }
 
     /// Give the selected photos `look`, each keeping its own crop.
@@ -479,7 +473,7 @@ impl App {
         self.lib.checkpoint(&ids);
         for id in ids {
             let own = self.look_for(id, &look);
-            self.lib.set_look(&[id], Some(own));
+            self.lib.set_look(&[id], own);
         }
     }
 
@@ -576,7 +570,6 @@ impl App {
             (none, Key::J, Command::Clipping),
             (none, Key::R, Command::Crop),
             (none, Key::S, Command::Star),
-            (none, Key::V, Command::Process(None)),
             (none, Key::Delete, Command::Remove),
             (none, Key::Backspace, Command::Remove),
         ];
@@ -629,7 +622,7 @@ impl App {
     fn exportable(&mut self) -> usize {
         let rev = self.lib.revision();
         if self.exportable.0 != rev {
-            let n = self.lib.selected().iter().filter(|&&id| self.lib.get(id).is_some_and(|it| it.look.is_some() && it.ready())).count();
+            let n = self.lib.selected().iter().filter(|&&id| self.lib.get(id).is_some_and(|it| it.ready())).count();
             self.exportable = (rev, n);
         }
         self.exportable.1
@@ -650,7 +643,7 @@ impl App {
     }
 
     fn start_export(&mut self, form: ExportForm) {
-        let queue: VecDeque<Id> = self.lib.selected().iter().copied().filter(|&id| self.lib.get(id).is_some_and(|it| it.look.is_some() && it.ready())).collect();
+        let queue: VecDeque<Id> = self.lib.selected().iter().copied().filter(|&id| self.lib.get(id).is_some_and(|it| it.ready())).collect();
         let total = queue.len();
         self.export_run = Some(ExportRun { queue, form, total, done: 0, encoding: 0, failed: Vec::new(), claimed: HashSet::new(), planner: Planner::new() });
     }
@@ -679,11 +672,7 @@ impl App {
             return;
         }
         match self.tiers.export_pixels(item, &mut run.planner) {
-            Ok(None) => {
-                run.queue.pop_front();
-                run.done += 1;
-            }
-            Ok(Some((w, h, rgba))) => {
+            Ok((w, h, rgba)) => {
                 run.queue.pop_front();
                 let pic = export::Picture { w, h, rgba };
                 let original_long = export::cropped_long((w, h), self.tiers.grid_size(item), item.original.0.max(item.original.1));
@@ -702,7 +691,7 @@ impl App {
                     size,
                     original_long,
                     format: run.form.format,
-                    record: Box::new(Record { source: item.path.clone(), look: item.look.clone().unwrap() }),
+                    record: Box::new(Record { source: item.path.clone(), look: item.look.clone() }),
                     path,
                 };
                 self.workers.send(job);
@@ -741,12 +730,11 @@ impl App {
             return;
         };
         match self.tiers.export_pixels(item, planner) {
-            Ok(Some((w, h, rgba))) => {
+            Ok((w, h, rgba)) => {
                 let bytes: Vec<u8> = rgba.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8).collect();
                 ctx.copy_image(egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &bytes));
                 self.copy_image = None;
             }
-            Ok(None) => self.copy_image = None,
             Err(loads) => self.load_fulls(loads),
         }
     }

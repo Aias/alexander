@@ -26,8 +26,6 @@ pub enum Command {
     CopyLook,
     PasteLook,
     ResetLook,
-    /// None switches it over; otherwise on or off.
-    Process(Option<bool>),
     Star,
     VirtualCopy,
     CopyImage,
@@ -60,14 +58,14 @@ impl App {
         let focus = self.lib.focus.and_then(|f| self.lib.get(f));
         match c {
             Command::Export => self.exportable() > 0 && self.export_run.is_none(),
-            Command::SaveLook | Command::CopyFlags | Command::CopyLook | Command::ResetLook => focus.is_some_and(|it| it.look.is_some()),
-            Command::CopyImage => focus.is_some_and(|it| it.ready() && it.look.is_some()) && self.copy_image.is_none(),
+            Command::SaveLook | Command::CopyFlags | Command::CopyLook | Command::ResetLook => focus.is_some(),
+            Command::CopyImage => focus.is_some_and(|it| it.ready()) && self.copy_image.is_none(),
             Command::PasteLook => selected && self.clipboard.is_some(),
-            Command::Process(_) | Command::Star | Command::VirtualCopy | Command::Remove | Command::LoadLook => selected,
+            Command::Star | Command::VirtualCopy | Command::Remove | Command::LoadLook => selected,
             #[cfg(target_os = "macos")]
             Command::ShowInFinder => selected,
             Command::View(Mode::Detail) => focus.is_some(),
-            Command::Crop => self.cropping.is_some() || self.lib.selected().len() == 1 && focus.is_some_and(|it| it.ready() && it.look.is_some()),
+            Command::Crop => self.cropping.is_some() || self.lib.selected().len() == 1 && focus.is_some_and(|it| it.ready()),
             Command::Swap => self.compare == Compare::Split,
             Command::Zoom(_) => self.mode != Mode::Survey,
             Command::Fit | Command::Actual => self.mode == Mode::Detail,
@@ -106,14 +104,6 @@ impl App {
                 let ids = self.lib.selection();
                 self.lib.checkpoint(&ids);
                 self.lib.reset_looks(&ids);
-            }
-            Command::Process(on) => {
-                let ids = self.lib.selection();
-                self.lib.checkpoint(&ids);
-                match on {
-                    Some(on) => self.lib.set_process(&ids, on),
-                    None => self.lib.toggle_process(&ids),
-                }
             }
             Command::Star => {
                 let ids = if self.mode == Mode::Detail { self.lib.focus.into_iter().collect() } else { self.lib.selection() };

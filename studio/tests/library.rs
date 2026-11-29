@@ -80,21 +80,21 @@ fn remove_never_touches_disk_and_moves_focus() {
 #[test]
 fn edits_carry_only_the_changed_knob() {
     let (mut l, id) = lib(3);
-    l.set_look(&[id[0]], Some(Settings { grade: 4.0, ..Settings::default() }));
+    l.set_look(&[id[0]], Settings { grade: 4.0, ..Settings::default() });
     let before = Settings::default();
     let after = Settings { grain: 2.0, ..Settings::default() };
     l.checkpoint(&[id[0], id[1]]);
     l.apply_change(&[id[0], id[1]], &before, &after);
-    let a = l.get(id[0]).unwrap().look.clone().unwrap();
+    let a = l.get(id[0]).unwrap().look.clone();
     assert_eq!((a.grade, a.grain), (4.0, 2.0));
-    let b = l.get(id[1]).unwrap().look.clone().unwrap();
+    let b = l.get(id[1]).unwrap().look.clone();
     assert_eq!((b.grade, b.grain), (3.0, 2.0));
-    assert!(l.get(id[2]).unwrap().look.is_none());
+    assert_eq!(l.get(id[2]).unwrap().look, Settings::default());
     l.undo();
-    assert_eq!(l.get(id[0]).unwrap().look.as_ref().unwrap().grain, before.grain);
-    assert!(l.get(id[1]).unwrap().look.is_none());
+    assert_eq!(l.get(id[0]).unwrap().look.grain, before.grain);
+    assert_eq!(l.get(id[1]).unwrap().look, Settings::default());
     l.redo();
-    assert_eq!(l.get(id[1]).unwrap().look.as_ref().unwrap().grain, 2.0);
+    assert_eq!(l.get(id[1]).unwrap().look.grain, 2.0);
 }
 
 #[test]
@@ -135,46 +135,29 @@ fn every_knob_is_carried() {
 }
 
 #[test]
-fn process_toggle_keeps_the_look() {
+fn reset_restores_the_defaults() {
     let (mut l, id) = lib(2);
     let look = Settings { grade: 1.5, ..Settings::default() };
-    l.set_look(&[id[0]], Some(look.clone()));
-    l.toggle_process(&[id[0], id[1]]);
-    assert_eq!(l.get(id[0]).unwrap().look, Some(look.clone()));
-    assert_eq!(l.get(id[1]).unwrap().look, Some(Settings::default()));
-    l.toggle_process(&[id[0], id[1]]);
-    assert!(l.get(id[0]).unwrap().look.is_none());
-    l.toggle_process(&[id[0]]);
-    assert_eq!(l.get(id[0]).unwrap().look, Some(look));
-}
-
-#[test]
-fn reset_restores_the_defaults_and_keeps_the_process() {
-    let (mut l, id) = lib(2);
-    let look = Settings { grade: 1.5, ..Settings::default() };
-    l.set_look(&id, Some(look));
-    l.set_process(&[id[1]], false);
+    l.set_look(&id, look);
     l.checkpoint(&id);
     l.reset_looks(&id);
-    assert_eq!(l.get(id[0]).unwrap().look, Some(Settings::default()));
-    assert!(l.get(id[1]).unwrap().look.is_none());
-    l.set_process(&[id[1]], true);
-    assert_eq!(l.get(id[1]).unwrap().look, Some(Settings::default()));
+    assert_eq!(l.get(id[0]).unwrap().look, Settings::default());
+    assert_eq!(l.get(id[1]).unwrap().look, Settings::default());
     l.undo();
-    assert_eq!(l.get(id[0]).unwrap().look.as_ref().map(|s| s.grade), Some(1.5));
+    assert_eq!(l.get(id[0]).unwrap().look.grade, 1.5);
 }
 
 #[test]
 fn removal_is_undone_in_place() {
     let (mut l, id) = lib(4);
-    l.set_look(&[id[1]], Some(Settings { grade: 1.5, ..Settings::default() }));
+    l.set_look(&[id[1]], Settings { grade: 1.5, ..Settings::default() });
     l.remove(&BTreeSet::from([id[1], id[2]]));
     assert_eq!(l.len(), 2);
     assert!(l.find_path(&PathBuf::from("/p/1.jpg")).is_none());
     l.undo();
     assert_eq!(l.items().iter().map(|it| it.id).collect::<Vec<_>>(), id);
     assert_eq!(sel(&l), vec![id[1], id[2]]);
-    assert_eq!(l.get(id[1]).unwrap().look.as_ref().map(|s| s.grade), Some(1.5));
+    assert_eq!(l.get(id[1]).unwrap().look.grade, 1.5);
     assert!(l.find_path(&PathBuf::from("/p/2.jpg")).is_some());
     l.redo();
     assert_eq!(l.len(), 2);
@@ -206,18 +189,20 @@ fn virtual_copies_follow_their_photo_and_hold_looks_of_their_own() {
         l.get_mut(i).unwrap().status = Status::Ready;
     }
     let graded = Settings { grade: 1.5, ..Settings::default() };
-    l.set_look(&[id[0]], Some(graded.clone()));
+    l.set_look(&[id[0]], graded.clone());
     let c = l.duplicate(&[id[0]]);
     assert_eq!(l.items().iter().map(|it| it.id).collect::<Vec<_>>(), vec![id[0], c[0], id[1], id[2]]);
     assert_eq!(l.get(c[0]).unwrap().title(), "0.jpg · Copy 1");
-    assert_eq!(l.get(c[0]).unwrap().look, Some(graded.clone()));
+    assert_eq!(l.get(c[0]).unwrap().look, graded);
     l.click(id[1]);
     l.toggle(c[0]);
     assert_eq!(l.selection(), vec![c[0], id[1]]);
-    assert_eq!(l.give_look(id[0], graded), id[0]);
+    assert_eq!(l.give_look(id[0], graded.clone()), id[0]);
     let other = l.give_look(id[0], Settings::default());
     assert_eq!(l.get(other).unwrap().copy, 2);
     assert_eq!(l.give_look(id[0], Settings::default()), other);
+    assert_eq!(l.give_look(id[1], graded.clone()), id[1]);
+    assert_eq!(l.get(id[1]).unwrap().look, graded);
     l.remove(&BTreeSet::from([id[0]]));
     assert_eq!(l.find_path(&PathBuf::from("/p/0.jpg")), Some(c[0]));
 }

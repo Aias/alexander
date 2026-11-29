@@ -12,7 +12,7 @@ use super::theme::{SHADOW, STRONG};
 use super::views::{from_px, pill, px, uv};
 use super::App;
 use alexander_studio::engine::Canvas;
-use alexander_studio::library::{Id, Item};
+use alexander_studio::library::Id;
 use alexander_studio::params::Settings;
 use egui::{vec2, Align2, Color32, CornerRadius, CursorIcon, Pos2, Rect, Stroke, StrokeKind, Ui};
 
@@ -25,9 +25,8 @@ impl App {
         let Some(item) = self.lib.get(id) else { return };
         let ppp = ui.ctx().pixels_per_point();
         let strip = self.test_strip.clone();
-        let mut look = item.settings();
-        // the photo as its patches render it: under the look its knobs show
-        let item = Item { look: Some(look.clone()), ..item.clone() };
+        let mut look = item.look.clone();
+        let item = item.clone();
         let (origin, (gw, gh), angle) = self.tiers.shown(&item);
         let (gwf, ghf) = (gw as f32, gh as f32);
         // the strip covers the photo as Detail fits it, in patches of whole pixels a pixel apart
