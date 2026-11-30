@@ -340,6 +340,17 @@ impl Library {
         self.anchor = Some(id);
     }
 
+    /// A click that leaves the selection it lands in as it is: a selected photo takes the
+    /// focus, and any other photo is selected alone.
+    pub fn focus_on(&mut self, id: Id) {
+        if self.selected.contains(&id) {
+            self.rev += 1;
+            self.focus = Some(id);
+        } else {
+            self.click(id);
+        }
+    }
+
     /// Command-click: add or take away one photo.
     pub fn toggle(&mut self, id: Id) {
         self.rev += 1;

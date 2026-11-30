@@ -55,7 +55,9 @@ again from the original file, so changing a look never processes a processed pic
 
 Three views, named as in Lightroom: Grid, all photos (G); Survey, the selected photos side
 by side (N); and Detail, one photo large (E, Return, or double-click). Survey and Detail
-have a filmstrip. The bar under the view counts the photos and the selection, names the
+have a filmstrip. As in Lightroom, a click there on a selected photo shows that photo and
+leaves the selection as it is, and a click on any other photo selects it alone. The bar
+under the view counts the photos and the selection, names the
 focused photo, holds the compare switches, and holds the view's own settings: in Grid
 and Survey, Fit or Fill, and in Grid the thumbnail size; in Detail the zoom. Fit shows
 each thumbnail, in the grid and the filmstrip, whole inside its cell; Fill covers the cell

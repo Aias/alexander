@@ -3,7 +3,7 @@
 use super::theme::{small_font, body_font, BAR, BOX_CORNER, CORNER, FILL_1, FILL_2, FILL_3, FILL_4, LABEL, PLAIN, RAISED, SCRIM, SHADOW, STRONG, WELL};
 use super::{App, Command, Compare, Mode};
 use alexander_studio::engine::Canvas;
-use alexander_studio::library::{Id, Item, Status};
+use alexander_studio::library::{Id, Item, Library, Status};
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{pos2, vec2, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Key, Margin, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 
@@ -156,8 +156,8 @@ impl App {
         enabled && r.clicked()
     }
 
-    /// Selection by click with the usual modifiers.
-    fn clicked(&mut self, ui: &Ui, id: Id, r: &egui::Response) {
+    /// Selection by click with the usual modifiers. `plain` is what a click without one does.
+    fn clicked(&mut self, ui: &Ui, id: Id, r: &egui::Response, plain: fn(&mut Library, Id)) {
         if r.clicked() {
             let m = ui.input(|i| i.modifiers);
             if m.command {
@@ -165,7 +165,7 @@ impl App {
             } else if m.shift {
                 self.lib.extend(id);
             } else {
-                self.lib.click(id);
+                plain(&mut self.lib, id);
             }
         }
     }
@@ -175,11 +175,7 @@ impl App {
     /// clicked becomes the focused one, whose look and picture are copied.
     fn photo_menu(&mut self, r: &egui::Response, id: Id) {
         if r.secondary_clicked() {
-            if self.lib.selected().contains(&id) {
-                self.lib.focus = Some(id);
-            } else {
-                self.lib.click(id);
-            }
+            self.lib.focus_on(id);
         }
         r.context_menu(|ui| {
             ui.set_min_width(230.0);
@@ -368,7 +364,7 @@ impl App {
                     let x = rect.min.x + gap + c as f32 * (w + gap);
                     let cell = Rect::from_min_size(pos2(x, rect.min.y), vec2(w, row_h));
                     let r = ui.interact(cell, egui::Id::unique(("cell", id)), Sense::click());
-                    self.clicked(ui, id, &r);
+                    self.clicked(ui, id, &r, Library::click);
                     if r.double_clicked() {
                         self.lib.click(id);
                         self.mode = Mode::Detail;
@@ -599,7 +595,7 @@ impl App {
                 let id = self.lib.shown()[i];
                 let r = Rect::from_min_size(origin + vec2(gap + i as f32 * (cell.x + gap), gap), cell);
                 let resp = ui.interact(r, egui::Id::unique(("strip", id)), Sense::click());
-                self.clicked(ui, id, &resp);
+                self.clicked(ui, id, &resp, Library::focus_on);
                 if resp.clicked() {
                     self.zoom = None;
                 }

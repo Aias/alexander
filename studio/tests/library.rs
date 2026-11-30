@@ -45,6 +45,19 @@ fn click_toggle_extend() {
 }
 
 #[test]
+fn focus_on_keeps_the_selection_it_lands_in() {
+    let (mut l, id) = lib(4);
+    l.click(id[0]);
+    l.extend(id[2]);
+    l.focus_on(id[1]);
+    assert_eq!(sel(&l), vec![id[0], id[1], id[2]]);
+    assert_eq!(l.focus, Some(id[1]));
+    l.focus_on(id[3]);
+    assert_eq!(sel(&l), vec![id[3]]);
+    assert_eq!(l.focus, Some(id[3]));
+}
+
+#[test]
 fn arrows_move_and_extend() {
     let (mut l, id) = lib(5);
     l.step(1, false);
