@@ -2,6 +2,7 @@
 //! a photo's menu or the menu bar.
 
 use super::{App, Compare, Mode};
+use alexander_studio::library::{Sort, SortKey};
 use alexander_studio::plan::Planner;
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
@@ -45,6 +46,10 @@ pub enum Command {
     Fit,
     Actual,
     StarredOnly,
+    /// Order the photos by a date, or by hand.
+    Sort(SortKey),
+    /// Oldest first, or with false newest first.
+    Ascending(bool),
     Panel,
     Reference,
     /// Start cropping the focused photo, or give it the crop drawn.
@@ -70,6 +75,7 @@ impl App {
             Command::Zoom(_) => self.mode != Mode::Survey,
             Command::Fit | Command::Actual => self.mode == Mode::Detail,
             Command::Fill(_) => self.mode != Mode::Detail,
+            Command::Ascending(_) => self.lib.sort().by != SortKey::Manual,
             _ => true,
         }
     }
@@ -142,6 +148,14 @@ impl App {
             Command::Fit => self.zoom = None,
             Command::Actual => self.zoom_100(),
             Command::StarredOnly => self.lib.set_starred_only(!self.lib.starred_only()),
+            Command::Sort(by) => {
+                self.lib.set_sort(Sort { by, ..self.lib.sort() });
+                self.scroll_to_focus = true;
+            }
+            Command::Ascending(ascending) => {
+                self.lib.set_sort(Sort { ascending, ..self.lib.sort() });
+                self.scroll_to_focus = true;
+            }
             Command::Panel => self.panel = !self.panel,
             Command::Reference => self.reference.shown = !self.reference.shown,
             Command::Crop => {

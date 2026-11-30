@@ -173,6 +173,9 @@ pub struct App {
     reference: reference::Reference,
     /// A crop being drawn on the focused photo in Detail.
     cropping: Option<crop::CropEdit>,
+    /// The selected photos being dragged to another place: the one held, and the gap among
+    /// the photos shown that the pointer is at.
+    moving: Option<(Id, Option<usize>)>,
     /// A preset being named, while it is typed.
     new_preset: Option<presets::Draft>,
     /// The preset under the pointer this frame, to show on the focused photo.
@@ -246,6 +249,7 @@ impl App {
             presets: presets::load(),
             reference: reference::Reference::new(),
             cropping: None,
+            moving: None,
             new_preset: None,
             preview_wanted: None,
             test_strip: Vec::new(),
@@ -419,6 +423,7 @@ impl App {
                     }
                 }
                 self.lib.set_path(id, o.path);
+                self.lib.set_created(id, o.created);
                 let it = self.lib.get_mut(id).unwrap();
                 it.original = o.original;
                 it.proxy = Some(Arc::new(o.proxy));
@@ -535,6 +540,9 @@ impl App {
             self.paste_look(Some(&t));
         }
         let k = |m: Modifiers, key: Key| ctx.input_mut(|i| i.consume_key(m, key));
+        if self.moving.is_some() && k(none, Key::Escape) {
+            self.moving = None;
+        }
         if self.cropping.is_some() {
             if k(none, Key::Enter) {
                 self.finish_crop();

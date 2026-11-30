@@ -69,6 +69,17 @@ alone. In Detail the star in the bar under the photo, or S, stars the photo show
 Starred Only at the left of the bar shows only the starred photos; the arrow keys, ⇧-click and
 Select All then go through those alone. Opening photos shows every photo again.
 
+Sort, beside Starred Only and under View in the menu bar, orders the photos in every view.
+Manual, the default, is the order the photos were opened in, with new photos at the end.
+In that order, dragging photos in the grid or the filmstrip moves the selected ones to the
+gap a line marks, and undo puts them back. Dragging to an edge of the view scrolls it, and
+Esc leaves the photos where they were. Date Created goes by when a photo was taken, read
+from the camera's record in its file, or else by the date of the file. Date Edited goes by
+when its look last changed, so a photo moves as soon as it is edited. Date Imported goes
+by when it was opened here. Each runs Newest First or Oldest First. The directions and a
+manual order made by dragging are those of an album in Photos, where photos kept sorted
+cannot be dragged either. Lightroom changes to its Custom Order when photos are dragged.
+
 Before (`\`) shows the photo itself in place of its render. Split (Y) shows both, in
 Survey and Detail, with the photo itself left of a divider and the render right of it. Drag
 the divider to move it, double-click it to put it back in the middle, and press Swap to

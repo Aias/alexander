@@ -4,6 +4,7 @@
 
 use super::commands::Command;
 use super::{App, Compare, Mode};
+use alexander_studio::library::SortKey;
 use muda::accelerator::{Accelerator, Code, Modifiers};
 use muda::{AboutMetadata, CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu};
 use std::collections::HashMap;
@@ -89,6 +90,16 @@ impl MenuBar {
                 &b.item("Remove from Library", None, Command::Remove),
             ],
         );
+        let sort = submenu("Sort", &[
+                &b.check("Manual", None, Command::Sort(SortKey::Manual), |a| a.lib.sort().by == SortKey::Manual),
+                &b.check("Date Created", None, Command::Sort(SortKey::Created), |a| a.lib.sort().by == SortKey::Created),
+                &b.check("Date Edited", None, Command::Sort(SortKey::Edited), |a| a.lib.sort().by == SortKey::Edited),
+                &b.check("Date Imported", None, Command::Sort(SortKey::Imported), |a| a.lib.sort().by == SortKey::Imported),
+                &sep(),
+                &b.check("Newest First", None, Command::Ascending(false), |a| !a.lib.sort().ascending),
+                &b.check("Oldest First", None, Command::Ascending(true), |a| a.lib.sort().ascending),
+            ],
+        );
         let view = submenu("View", &[
                 &b.check("Grid", key(PLAIN, Code::KeyG), Command::View(Mode::Grid), |a| a.mode == Mode::Grid),
                 &b.check("Survey", key(PLAIN, Code::KeyN), Command::View(Mode::Survey), |a| a.mode == Mode::Survey),
@@ -105,6 +116,7 @@ impl MenuBar {
                 &b.item("Fit", key(CMD, Code::Digit0), Command::Fit),
                 &b.item("100%", key(CMD, Code::Digit1), Command::Actual),
                 &sep(),
+                &sort,
                 &b.check("Starred Only", None, Command::StarredOnly, |a| a.lib.starred_only()),
                 &b.check("Panel", key(PLAIN, Code::Tab), Command::Panel, |a| a.panel),
                 &b.check("Reference", key(Modifiers::SHIFT, Code::KeyR), Command::Reference, |a| a.reference.shown),

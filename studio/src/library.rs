@@ -4,13 +4,46 @@
 use crate::film::{FilmKind, Filter};
 use crate::frame::Area;
 use crate::params::{Crop, Frame, Settings};
+use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Ids grow with every photo added and the library is never reordered, so sorting ids
-/// gives library order.
+/// Ids grow with every photo added and are never used again.
 pub type Id = u64;
+
+/// Milliseconds since the start of 1970.
+pub type Time = i64;
+
+pub fn now() -> Time {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as Time)
+}
+
+/// When a photo was taken, when its look last changed and when it came into the library.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Dates {
+    pub created: Time,
+    pub edited: Time,
+    pub imported: Time,
+}
+
+/// What the photos shown are ordered by. `Manual` is the order they were added in, as moving them has left it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SortKey {
+    #[default]
+    Manual,
+    Created,
+    Edited,
+    Imported,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sort {
+    pub by: SortKey,
+    pub ascending: bool,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Status {
@@ -53,9 +86,15 @@ pub struct Item {
     /// Bumped whenever `look` changes, so renders can tell they are stale without comparing settings.
     pub gen: u64,
     pub starred: bool,
+    pub dates: Dates,
 }
 
 impl Item {
+    fn changed(&mut self) {
+        self.gen += 1;
+        self.dates.edited = now();
+    }
+
     pub fn auto_ev(&self, s: &Settings) -> f64 {
         let levels = match (&self.frame, s.frame) {
             (Some((_, inside)), Frame::Keep | Frame::Strip) => Some(inside),
@@ -111,6 +150,8 @@ enum Step {
     Removed(Vec<(usize, Item)>),
     /// Photos put back into the library.
     Restored(Vec<Id>),
+    /// The order the photos had before some were moved.
+    Order(Vec<Id>),
 }
 
 #[derive(Default)]
@@ -126,7 +167,8 @@ pub struct Library {
     pub focus: Option<Id>,
     anchor: Option<Id>,
     starred_only: bool,
-    /// The photos the views show, in library order: every photo, or only the starred ones.
+    sort: Sort,
+    /// The photos the views show, in the order the sort gives: every photo, or only the starred ones.
     shown: Vec<Id>,
     shown_index: HashMap<Id, usize>,
     undo: Vec<Step>,
@@ -192,12 +234,19 @@ impl Library {
         if self.find_path(&path).is_some() {
             return None;
         }
-        Some(self.restore(path, 0, Settings::default(), false))
+        let at = self.stamp();
+        Some(self.restore(path, 0, Settings::default(), false, Dates { created: 0, edited: at, imported: at }))
+    }
+
+    /// The time now, made later than the time any photo came in, so that photos added
+    /// together sort by that time in the order they were added.
+    fn stamp(&self) -> Time {
+        now().max(self.items.iter().map(|it| it.dates.imported + 1).max().unwrap_or(0))
     }
 
     /// Add a photo remembered from an earlier session, with its copy number, its looks and
     /// its star, at the end of the library. It opens like a photo just added.
-    pub fn restore(&mut self, path: PathBuf, copy: u32, look: Settings, starred: bool) -> Id {
+    pub fn restore(&mut self, path: PathBuf, copy: u32, look: Settings, starred: bool, dates: Dates) -> Id {
         let id = self.next_id;
         self.next_id += 1;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -208,7 +257,10 @@ impl Library {
             self.shown_index.insert(id, self.shown.len());
             self.shown.push(id);
         }
-        self.items.push(Item { id, copy, path, name, status: Status::Loading, original: (0, 0), proxy: None, levels: None, frame: None, look, gen: 0, starred });
+        self.items.push(Item { id, copy, path, name, status: Status::Loading, original: (0, 0), proxy: None, levels: None, frame: None, look, gen: 0, starred, dates });
+        if self.sort.by != SortKey::Manual {
+            self.reindex();
+        }
         id
     }
 
@@ -251,7 +303,7 @@ impl Library {
                     }
                 }
             } else {
-                self.focus = self.selected.iter().next().copied();
+                self.focus = self.first_selected();
             }
         }
         if self.anchor.is_some_and(|a| ids.contains(&a)) {
@@ -269,16 +321,28 @@ impl Library {
             self.items.insert(i.min(self.items.len()), it);
         }
         self.reindex();
-        self.focus = self.selected.iter().next().copied();
+        self.focus = self.first_selected();
         self.anchor = self.focus;
         self.drop_hidden();
     }
 
-    /// Index the photos by id and by file, the first photo of a file standing for its copies.
+    /// Index the photos by id and by file, the photo itself standing for its copies, and order the photos shown.
     fn reindex(&mut self) {
         self.index = self.items.iter().enumerate().map(|(i, it)| (it.id, i)).collect();
-        self.by_path = self.items.iter().rev().map(|it| (it.path.clone(), it.id)).collect();
-        self.shown = self.items.iter().filter(|it| it.starred || !self.starred_only).map(|it| it.id).collect();
+        let mut by_copy: Vec<&Item> = self.items.iter().collect();
+        by_copy.sort_by_key(|it| Reverse(it.copy));
+        self.by_path = by_copy.into_iter().map(|it| (it.path.clone(), it.id)).collect();
+        let mut shown: Vec<&Item> = self.items.iter().filter(|it| it.starred || !self.starred_only).collect();
+        shown.sort_by_key(|it| match self.sort.by {
+            SortKey::Manual => 0,
+            SortKey::Created => it.dates.created,
+            SortKey::Edited => it.dates.edited,
+            SortKey::Imported => it.dates.imported,
+        });
+        if self.sort.by != SortKey::Manual && !self.sort.ascending {
+            shown.reverse();
+        }
+        self.shown = shown.into_iter().map(|it| it.id).collect();
         self.shown_index = self.shown.iter().enumerate().map(|(i, &id)| (id, i)).collect();
     }
 
@@ -286,14 +350,14 @@ impl Library {
     fn drop_hidden(&mut self) {
         self.selected.retain(|id| self.shown_index.contains_key(id));
         if self.focus.is_some_and(|f| !self.shown_index.contains_key(&f)) {
-            self.focus = self.selected.iter().next().copied();
+            self.focus = self.first_selected();
         }
         if self.anchor.is_some_and(|a| !self.shown_index.contains_key(&a)) {
             self.anchor = self.focus;
         }
     }
 
-    /// The photos the views show, in library order.
+    /// The photos the views show, in the order the sort gives.
     pub fn shown(&self) -> &[Id] {
         &self.shown
     }
@@ -304,6 +368,26 @@ impl Library {
 
     pub fn starred_only(&self) -> bool {
         self.starred_only
+    }
+
+    pub fn sort(&self) -> Sort {
+        self.sort
+    }
+
+    pub fn set_sort(&mut self, sort: Sort) {
+        self.rev += 1;
+        self.sort = sort;
+        self.reindex();
+    }
+
+    /// Record when a photo was taken.
+    pub fn set_created(&mut self, id: Id, at: Time) {
+        if let Some(it) = self.get_mut(id) {
+            it.dates.created = at;
+        }
+        if self.sort.by == SortKey::Created {
+            self.reindex();
+        }
     }
 
     /// Show only the starred photos, or every photo. Photos hidden leave the selection.
@@ -391,7 +475,7 @@ impl Library {
     pub fn set_selection(&mut self, ids: &[Id], focus: Option<Id>) {
         self.rev += 1;
         self.selected = ids.iter().copied().filter(|id| self.shown_index.contains_key(id)).collect();
-        self.focus = focus.filter(|f| self.selected.contains(f)).or_else(|| self.selected.first().copied());
+        self.focus = focus.filter(|f| self.selected.contains(f)).or_else(|| self.first_selected());
         self.anchor = self.focus;
     }
 
@@ -400,8 +484,14 @@ impl Library {
         self.selected.clear();
     }
 
+    fn first_selected(&self) -> Option<Id> {
+        self.shown.iter().copied().find(|id| self.selected.contains(id))
+    }
+
     fn nearest_selected(&self, id: Id) -> Option<Id> {
-        self.selected.range(id..).next().or_else(|| self.selected.range(..id).next_back()).copied()
+        let at = self.shown_position(id)?;
+        let selected = |id: &&Id| self.selected.contains(id);
+        self.shown[at..].iter().find(selected).or_else(|| self.shown[..at].iter().rev().find(selected)).copied()
     }
 
     /// Move the focus `delta` places through the photos shown. With `extend` the selection
@@ -442,10 +532,10 @@ impl Library {
         &self.selected
     }
 
-    /// Selected photos in library order.
+    /// Selected photos in the order they are shown.
     pub fn selection(&self) -> Vec<Id> {
         let mut ids: Vec<Id> = self.selected.iter().copied().collect();
-        ids.sort_by_key(|&id| self.position(id));
+        ids.sort_by_key(|&id| self.shown_position(id));
         ids
     }
 
@@ -460,6 +550,8 @@ impl Library {
             copy.id = self.next_id;
             copy.copy = self.items.iter().filter(|o| o.path == path).map(|o| o.copy).max().unwrap_or(0) + 1;
             copy.starred = false;
+            copy.dates.imported = self.stamp();
+            copy.dates.edited = copy.dates.imported;
             self.next_id += 1;
             let after = self.items.iter().rposition(|o| o.path == path).unwrap_or(self.items.len() - 1);
             made.push(copy.id);
@@ -520,10 +612,17 @@ impl Library {
         for (id, look) in snap {
             if let Some(it) = self.get_mut(id) {
                 it.look = look;
-                it.gen += 1;
+                it.changed();
             }
         }
+        self.resort_edited();
         inverse
+    }
+
+    fn resort_edited(&mut self) {
+        if self.sort.by == SortKey::Edited {
+            self.reindex();
+        }
     }
 
     /// Take a step back: returns the step that makes it again and the photos it touched.
@@ -539,6 +638,14 @@ impl Library {
                 (Step::Restored(ids.clone()), ids)
             }
             Step::Restored(ids) => (Step::Removed(self.take_out(&ids.iter().copied().collect())), ids),
+            Step::Order(order) => {
+                let replaced = self.items.iter().map(|it| it.id).collect();
+                let rank: HashMap<Id, usize> = order.iter().enumerate().map(|(i, &id)| (id, i)).collect();
+                self.items.sort_by_key(|it| rank.get(&it.id).copied().unwrap_or(usize::MAX));
+                self.rev += 1;
+                self.reindex();
+                (Step::Order(replaced), Vec::new())
+            }
         }
     }
 
@@ -563,10 +670,11 @@ impl Library {
             if let Some(it) = self.get_mut(id) {
                 if it.look != look {
                     it.look = look.clone();
-                    it.gen += 1;
+                    it.changed();
                 }
             }
         }
+        self.resort_edited();
     }
 
     /// Put the film settings of photos back to the defaults.
@@ -581,9 +689,27 @@ impl Library {
         for &id in ids {
             if let Some(it) = self.get_mut(id) {
                 sync_changed(before, after, &mut it.look);
-                it.gen += 1;
+                it.changed();
             }
         }
+        self.resort_edited();
+    }
+
+    /// Move photos to the gap before the photo at `slot` among those shown, or to the end when
+    /// `slot` is past the last, keeping the order they have among themselves. Undo puts them back.
+    pub fn move_to(&mut self, ids: &BTreeSet<Id>, slot: usize) {
+        let before = self.shown[slot.min(self.shown.len())..].iter().find(|id| !ids.contains(id)).copied();
+        let old: Vec<Id> = self.items.iter().map(|it| it.id).collect();
+        let (moved, mut rest): (Vec<Item>, Vec<Item>) = std::mem::take(&mut self.items).into_iter().partition(|it| ids.contains(&it.id));
+        let at = before.and_then(|b| rest.iter().position(|it| it.id == b)).unwrap_or(rest.len());
+        rest.splice(at..at, moved);
+        self.items = rest;
+        if self.items.iter().map(|it| it.id).eq(old.iter().copied()) {
+            return;
+        }
+        self.rev += 1;
+        self.reindex();
+        self.push_undo(Step::Order(old));
     }
 }
 

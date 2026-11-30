@@ -3,7 +3,7 @@
 //! changes and when the app quits, and read back when the app starts.
 
 use super::{App, Mode};
-use alexander_studio::library::Id;
+use alexander_studio::library::{Dates, Id, Sort};
 use alexander_studio::params::Settings;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -15,6 +15,8 @@ struct Photo {
     copy: u32,
     look: Settings,
     starred: bool,
+    #[serde(default)]
+    dates: Dates,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -30,6 +32,8 @@ struct Session {
     #[serde(default)]
     before_default: bool,
     starred_only: bool,
+    #[serde(default)]
+    sort: Sort,
     last_dir: Option<PathBuf>,
     recent: Vec<PathBuf>,
     reference_at: usize,
@@ -63,13 +67,14 @@ impl App {
     /// Open the library as the last session left it.
     pub(super) fn restore_session(&mut self) {
         let Some(s) = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice::<Session>(&b).ok()) else { return };
-        let ids: Vec<Id> = s.photos.into_iter().map(|p| self.lib.restore(p.path, p.copy, p.look, p.starred)).collect();
+        let ids: Vec<Id> = s.photos.into_iter().map(|p| self.lib.restore(p.path, p.copy, p.look, p.starred, p.dates)).collect();
         for &id in &ids {
             if let Some(it) = self.lib.get(id) {
                 let path = it.path.clone();
                 self.open(id, path);
             }
         }
+        self.lib.set_sort(s.sort);
         self.lib.set_starred_only(s.starred_only);
         let selected: Vec<Id> = s.selected.iter().filter_map(|&i| ids.get(i).copied()).collect();
         self.lib.set_selection(&selected, s.focus.and_then(|i| ids.get(i).copied()));
@@ -99,7 +104,7 @@ impl App {
         }
         let place = |id: Id| self.lib.position(id);
         let s = Session {
-            photos: self.lib.items().iter().map(|it| Photo { path: it.path.clone(), copy: it.copy, look: it.look.clone(), starred: it.starred }).collect(),
+            photos: self.lib.items().iter().map(|it| Photo { path: it.path.clone(), copy: it.copy, look: it.look.clone(), starred: it.starred, dates: it.dates }).collect(),
             selected: self.lib.selection().into_iter().filter_map(place).collect(),
             focus: self.lib.focus.and_then(place),
             mode: self.mode,
@@ -107,6 +112,7 @@ impl App {
             fill: self.fill,
             before_default: self.before_default,
             starred_only: self.lib.starred_only(),
+            sort: self.lib.sort(),
             last_dir: self.last_dir.clone(),
             recent: self.recent.clone(),
             reference_at: self.reference.at,

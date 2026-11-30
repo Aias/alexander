@@ -4,6 +4,7 @@ use super::theme::{body_font, FILL_4, LABEL, STRONG};
 use super::views::segmented;
 use super::{controls, paths, App, Command, Compare, Dialog, Mode, SizeChoice};
 use alexander_studio::export::Format;
+use alexander_studio::library::SortKey;
 use egui::{vec2, Align, Align2, Button, Key, Layout, Margin, Rect, RichText, Ui};
 
 const DIALOG_BUTTON: egui::Vec2 = vec2(84.0, 26.0);
@@ -113,6 +114,28 @@ impl App {
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let starred_only = self.lib.starred_only();
                 self.switch(ui, starred_only, "Starred Only", "", Command::StarredOnly);
+                let sort = self.lib.sort();
+                let keys = [(SortKey::Manual, "Manual"), (SortKey::Created, "Date Created"), (SortKey::Edited, "Date Edited"), (SortKey::Imported, "Date Imported")];
+                let name = keys.iter().find(|k| k.0 == sort.by).map_or("", |k| k.1);
+                let mut chosen = None;
+                egui::ComboBox::from_id_salt("sort").selected_text(format!("Sort: {name}")).show_ui(ui, |ui| {
+                    for (by, label) in keys {
+                        if ui.selectable_label(sort.by == by, label).clicked() {
+                            chosen = Some(Command::Sort(by));
+                        }
+                    }
+                    ui.separator();
+                    ui.add_enabled_ui(sort.by != SortKey::Manual, |ui| {
+                        for (ascending, label) in [(false, "Newest First"), (true, "Oldest First")] {
+                            if ui.selectable_label(sort.ascending == ascending, label).clicked() {
+                                chosen = Some(Command::Ascending(ascending));
+                            }
+                        }
+                    });
+                });
+                if let Some(c) = chosen {
+                    self.run(&ui.ctx().clone(), c);
+                }
                 if self.copy_image.is_some() {
                     ui.add(egui::Spinner::new().size(12.0).color(LABEL));
                 }

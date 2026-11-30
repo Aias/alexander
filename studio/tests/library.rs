@@ -1,6 +1,6 @@
 //! Library bookkeeping, selection, looks, and the round trip from an export back to its original.
 use alexander_studio::export::{self, Format, Picture, Size};
-use alexander_studio::library::{sync_changed, Library, Status};
+use alexander_studio::library::{sync_changed, Library, Sort, SortKey, Status};
 use alexander_studio::load;
 use alexander_studio::params::Settings;
 use alexander_studio::provenance::{self, Record};
@@ -357,5 +357,77 @@ fn exposure_is_measured_at_the_simulation_grid() {
     let weights = alexander_studio::film::Film::load(alexander_studio::film::FilmKind::ALL[0]).weights[0];
     let want = alexander_studio::tone::exposure_levels(&px.rgba, px.w as usize, px.h as usize, weights);
     assert_eq!(o.levels[0][0], want);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn photos_sort_by_date() {
+    let (mut l, id) = lib(4);
+    for (i, at) in [30, 10, 20, 10].into_iter().enumerate() {
+        l.get_mut(id[i]).unwrap().dates.created = at;
+    }
+    l.set_sort(Sort { by: SortKey::Created, ascending: true });
+    assert_eq!(l.shown(), [id[1], id[3], id[2], id[0]]);
+    l.set_sort(Sort { by: SortKey::Created, ascending: false });
+    assert_eq!(l.shown(), [id[0], id[2], id[3], id[1]]);
+    l.select_all();
+    assert_eq!(l.selection(), l.shown());
+    l.set_sort(Sort::default());
+    assert_eq!(l.shown(), id);
+    l.move_to(&[id[3]].into(), 0);
+    l.set_sort(Sort { by: SortKey::Imported, ascending: true });
+    assert_eq!(l.shown(), id);
+    for &i in &id {
+        l.get_mut(i).unwrap().dates.edited = 0;
+    }
+    l.set_sort(Sort { by: SortKey::Edited, ascending: true });
+    let mut look = Settings::default();
+    look.ev += 1.0;
+    l.set_look(&[id[0]], look);
+    assert_eq!(l.shown().last(), Some(&id[0]));
+}
+
+fn order(l: &Library) -> Vec<u64> {
+    l.items().iter().map(|it| it.id).collect()
+}
+
+#[test]
+fn photos_move_with_undo() {
+    let (mut l, id) = lib(5);
+    l.move_to(&[id[3], id[1]].into(), 0);
+    assert_eq!(order(&l), vec![id[1], id[3], id[0], id[2], id[4]]);
+    l.move_to(&[id[1]].into(), 9);
+    assert_eq!(order(&l), vec![id[3], id[0], id[2], id[4], id[1]]);
+    l.move_to(&[id[1]].into(), 4);
+    l.move_to(&[id[1]].into(), 5);
+    l.undo();
+    assert_eq!(order(&l), vec![id[1], id[3], id[0], id[2], id[4]]);
+    l.redo();
+    assert_eq!(order(&l), vec![id[3], id[0], id[2], id[4], id[1]]);
+}
+
+#[test]
+fn a_copy_moved_ahead_does_not_stand_for_its_file() {
+    let (mut l, id) = lib(2);
+    l.get_mut(id[0]).unwrap().status = Status::Ready;
+    let copy = l.duplicate(&[id[0]])[0];
+    l.move_to(&[copy].into(), 0);
+    assert_eq!(l.find_path(&PathBuf::from("/p/0.jpg")), Some(id[0]));
+}
+
+#[test]
+fn capture_time_is_read_from_exif() {
+    let dir = std::env::temp_dir().join(format!("studio-taken-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("taken.jpg");
+    let mut tiff = vec![b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x69, 0x87, 4, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0];
+    tiff.extend([1, 0, 0x03, 0x90, 2, 0, 20, 0, 0, 0, 44, 0, 0, 0, 0, 0, 0, 0]);
+    tiff.extend(b"2001:02:03 04:05:06\0");
+    let mut out = Vec::new();
+    let mut enc = jpeg_encoder::Encoder::new(&mut out, 95);
+    enc.add_exif_metadata(&tiff).unwrap();
+    enc.encode(&[128; 12], 2, 2, jpeg_encoder::ColorType::Rgb).unwrap();
+    std::fs::write(&p, out).unwrap();
+    assert_eq!(load::open(&p).unwrap().created, 981_173_106_000);
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -3,9 +3,9 @@
 use super::theme::{small_font, body_font, BAR, BOX_CORNER, CORNER, FILL_1, FILL_2, FILL_3, FILL_4, LABEL, PLAIN, RAISED, SCRIM, SHADOW, STRONG, WELL};
 use super::{App, Command, Compare, Mode};
 use alexander_studio::engine::Canvas;
-use alexander_studio::library::{Id, Item, Library, Status};
+use alexander_studio::library::{Id, Item, Library, SortKey, Status};
 use egui::text::{LayoutJob, TextWrapping};
-use egui::{pos2, vec2, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Key, Margin, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
+use egui::{pos2, vec2, Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Key, Margin, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 /// A row of mutually exclusive choices as one control, each with its key in a tooltip.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str, &str)]) -> egui::Response {
@@ -73,6 +73,9 @@ impl App {
             let frame = egui::Frame::side_top_panel(ui.style()).inner_margin(Margin { left: 12, right: 0, top: 10, bottom: 10 });
             egui::Panel::right("controls").resizable(true).default_size(340.0).size_range(320.0..=460.0).frame(frame).show(ui, |ui| self.panel_ui(ui, &mut actions));
         }
+        if let Some(moving) = &mut self.moving {
+            moving.1 = None;
+        }
         if has_photos && self.mode != Mode::Grid {
             egui::Panel::bottom("filmstrip").exact_size(92.0).frame(egui::Frame::NONE.fill(BAR)).show(ui, |ui| self.filmstrip(ui));
         }
@@ -101,6 +104,7 @@ impl App {
         self.export_window(ctx);
         self.errors_window(ctx);
         self.reference_ui(ctx, area);
+        self.carry(ui);
         actions.append(&mut self.chosen);
         actions
     }
@@ -167,6 +171,67 @@ impl App {
             } else {
                 plain(&mut self.lib, id);
             }
+        }
+        if r.drag_started_by(PointerButton::Primary) {
+            if !self.lib.selected().contains(&id) {
+                self.lib.click(id);
+            }
+            self.moving = Some((id, None));
+        }
+    }
+
+    /// What a photo's cell answers to: clicks, and in manual order being dragged to another place.
+    fn cell_sense(&self) -> Sense {
+        if self.lib.sort().by == SortKey::Manual {
+            Sense::click_and_drag()
+        } else {
+            Sense::click()
+        }
+    }
+
+    /// While photos are dragged over cells of `size`, `gap` apart in rows of `cols` from
+    /// `origin`: mark the gap nearest the pointer as where they go, and scroll `along` the
+    /// view when the pointer is at its edge.
+    fn mark_gap(&mut self, ui: &Ui, origin: Pos2, size: Vec2, gap: f32, cols: usize, along: Vec2) {
+        let clip = ui.clip_rect();
+        let (Some((_, slot)), Some(p)) = (&mut self.moving, ui.ctx().pointer_latest_pos().filter(|p| clip.contains(*p))) else { return };
+        let n = self.lib.shown().len();
+        let pitch = size + Vec2::splat(gap);
+        let row = (((p.y - origin.y) / pitch.y).max(0.0) as usize).min(n.saturating_sub(1) / cols);
+        let col = (((p.x - origin.x + gap / 2.0) / pitch.x).round().max(0.0) as usize).min(cols);
+        let at = (row * cols + col).min(n);
+        let (r, c) = if at > 0 && (col == cols || at == n) { ((at - 1) / cols, (at - 1) % cols + 1) } else { (at / cols, at % cols) };
+        let top = origin + vec2(c as f32 * pitch.x - gap / 2.0, r as f32 * pitch.y);
+        ui.painter().line_segment([top, top + vec2(0.0, size.y)], Stroke::new(2.0f32, STRONG));
+        *slot = Some(at);
+        let pull = |lo: f32, hi: f32, v: f32| (lo + 40.0 - v).max(0.0) - (v - hi + 40.0).max(0.0);
+        let speed = vec2(pull(clip.left(), clip.right(), p.x), pull(clip.top(), clip.bottom(), p.y)) * 20.0;
+        ui.scroll_with_delta_animation(along * speed * ui.input(|i| i.stable_dt), egui::style::ScrollAnimation::none());
+        ui.ctx().request_repaint();
+    }
+
+    /// While photos are dragged: the one held beside the pointer, with how many are dragged
+    /// when it is not alone, and on letting go their move to the gap marked.
+    fn carry(&mut self, ui: &Ui) {
+        let Some((id, slot)) = self.moving else { return };
+        ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+        if let (Some(p), Some(item)) = (ui.ctx().pointer_latest_pos(), self.lib.get(id)) {
+            let (_, (w, h), _) = self.tiers.shown(item);
+            let held = Rect::from_min_size(p + vec2(12.0, 12.0), vec2(w as f32, h as f32) * (64.0 / w.max(h) as f32));
+            if let Some(t) = self.tiers.thumb_tex(id) {
+                ui.painter().image(t, held, uv(), Color32::WHITE.gamma_multiply(0.85));
+            }
+            let dragged = self.lib.selected().len();
+            if dragged > 1 {
+                pill(ui, held.right_top(), Align2::CENTER_CENTER, &dragged.to_string());
+            }
+        }
+        if !ui.input(|i| i.pointer.primary_down()) {
+            if let Some(slot) = slot {
+                let ids = self.lib.selected().clone();
+                self.lib.move_to(&ids, slot);
+            }
+            self.moving = None;
         }
     }
 
@@ -353,6 +418,7 @@ impl App {
         ui.add_space(gap);
         let out = area.show_rows(ui, row_h - ui.spacing().item_spacing.y + gap, rows, |ui, range| {
             self.grid_rows_seen = (range.start, range.end);
+            let origin = ui.max_rect().min + vec2(gap, -(range.start as f32) * (row_h + gap));
             for row in range {
                 let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), row_h - ui.spacing().item_spacing.y + gap), Sense::hover());
                 for c in 0..cols {
@@ -363,7 +429,7 @@ impl App {
                     let id = self.lib.shown()[i];
                     let x = rect.min.x + gap + c as f32 * (w + gap);
                     let cell = Rect::from_min_size(pos2(x, rect.min.y), vec2(w, row_h));
-                    let r = ui.interact(cell, egui::Id::unique(("cell", id)), Sense::click());
+                    let r = ui.interact(cell, egui::Id::unique(("cell", id)), self.cell_sense());
                     self.clicked(ui, id, &r, Library::click);
                     if r.double_clicked() {
                         self.lib.click(id);
@@ -378,6 +444,7 @@ impl App {
                     self.thumb_cell(ui, id, cell, 2, hovered, named);
                 }
             }
+            self.mark_gap(ui, origin, vec2(w, row_h), gap, cols, vec2(0.0, 1.0));
         });
         self.grid_view_h = out.inner_rect.height();
     }
@@ -594,7 +661,7 @@ impl App {
             for i in first..last {
                 let id = self.lib.shown()[i];
                 let r = Rect::from_min_size(origin + vec2(gap + i as f32 * (cell.x + gap), gap), cell);
-                let resp = ui.interact(r, egui::Id::unique(("strip", id)), Sense::click());
+                let resp = ui.interact(r, egui::Id::unique(("strip", id)), self.cell_sense());
                 self.clicked(ui, id, &resp, Library::focus_on);
                 if resp.clicked() {
                     self.zoom = None;
@@ -602,6 +669,7 @@ impl App {
                 self.photo_menu(&resp, id);
                 self.thumb_cell(ui, id, r, 3, resp.hovered(), false);
             }
+            self.mark_gap(ui, origin + vec2(gap, gap), cell, gap, n.max(1), vec2(1.0, 0.0));
         });
     }
 }

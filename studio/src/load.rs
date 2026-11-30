@@ -3,12 +3,14 @@
 //! gamma space. Runs on worker threads.
 
 use crate::frame::Area;
-use crate::library::{all_weightings, film_index, Levels, Proxy};
+use crate::library::{all_weightings, film_index, Levels, Proxy, Time};
 use crate::params::{Frame, Settings};
 use crate::provenance;
 use crate::resize;
 use image::{ImageDecoder, ImageReader};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 /// Long edge of the copy every photo keeps in memory, rendered for thumbnails.
 pub const PROXY_PX: u32 = 640;
@@ -138,6 +140,27 @@ pub struct Opened {
     pub levels: Levels,
     /// The picture inside a uniform border, and its levels measured there.
     pub frame: Option<(Area, Levels)>,
+    /// When the photo was taken by its camera's clock, else when its file was made.
+    pub created: Time,
+}
+
+fn created(path: &Path) -> Time {
+    let taken = std::fs::File::open(path).ok().and_then(|f| exif::Reader::new().read_from_container(&mut BufReader::new(f)).ok()).and_then(|e| {
+        let field = e.get_field(exif::Tag::DateTimeOriginal, exif::In::PRIMARY)?;
+        let exif::Value::Ascii(text) = &field.value else { return None };
+        let t = exif::DateTime::from_ascii(text.first()?).ok()?;
+        let (y, m, d) = (t.year as i64 - (t.month <= 2) as i64, t.month as i64, t.day as i64);
+        let era = y.div_euclid(400);
+        let yoe = y - era * 400;
+        let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+        let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+        Some(((days * 24 + t.hour as i64) * 60 + t.minute as i64) * 60_000 + t.second as i64 * 1000)
+    });
+    taken.unwrap_or_else(|| {
+        let meta = std::fs::metadata(path).ok();
+        let made = meta.and_then(|m| m.created().or_else(|_| m.modified()).ok());
+        made.and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as Time)
+    })
 }
 
 pub fn open(path: &Path) -> Result<Opened, String> {
@@ -181,6 +204,7 @@ fn same_shape(a: (u32, u32), b: (u32, u32)) -> bool {
 /// tones a little higher. A look with another `detail_px` still uses these levels, so a
 /// thumbnail and its full render always share one exposure.
 fn measure(path: PathBuf, look: Option<Settings>, px: Pixels) -> Opened {
+    let created = created(&path);
     let long = grid_long(Settings::default().detail_px, (px.w, px.h), u32::MAX);
     let (gw, gh) = resize::fit_long(px.w, px.h, long);
     let grid = resize::rgba8(&px.rgba, px.w, px.h, gw, gh);
@@ -198,7 +222,7 @@ fn measure(path: PathBuf, look: Option<Settings>, px: Pixels) -> Opened {
     let frame = area.map(|a| (a, measure_in(a.pixels(gw, gh))));
     let (pw, ph) = resize::fit_long(gw, gh, PROXY_PX.min(gw.max(gh)));
     let rgba = resize::rgba8(&grid, gw, gh, pw, ph);
-    Opened { path, look, original: (px.w, px.h), proxy: Proxy { w: pw, h: ph, rgba }, levels, frame }
+    Opened { path, look, original: (px.w, px.h), proxy: Proxy { w: pw, h: ph, rgba }, levels, frame, created }
 }
 
 fn film_weights() -> &'static [[[f64; 3]; 4]; 3] {
