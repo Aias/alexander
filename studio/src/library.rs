@@ -454,7 +454,7 @@ impl Library {
     pub fn duplicate(&mut self, ids: &[Id]) -> Vec<Id> {
         let mut made = Vec::new();
         for &id in ids {
-            let Some(it) = self.get(id).filter(|it| it.ready()) else { continue };
+            let Some(it) = self.items.iter().find(|it| it.id == id && it.ready()) else { continue };
             let path = it.path.clone();
             let mut copy = it.clone();
             copy.id = self.next_id;

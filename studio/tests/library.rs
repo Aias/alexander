@@ -196,6 +196,17 @@ fn the_starred_filter_shows_and_walks_only_starred_photos() {
 }
 
 #[test]
+fn photos_copied_together_each_get_a_copy_of_their_own() {
+    let (mut l, id) = lib(3);
+    for &i in &id {
+        l.get_mut(i).unwrap().status = Status::Ready;
+    }
+    let c = l.duplicate(&id);
+    assert_eq!(l.items().iter().map(|it| it.id).collect::<Vec<_>>(), vec![id[0], c[0], id[1], c[1], id[2], c[2]]);
+    assert_eq!(l.get(c[2]).unwrap().title(), "2.jpg · Copy 1");
+}
+
+#[test]
 fn virtual_copies_follow_their_photo_and_hold_looks_of_their_own() {
     let (mut l, id) = lib(3);
     for &i in &id {
