@@ -210,6 +210,8 @@ fn virtual_copies_follow_their_photo_and_hold_looks_of_their_own() {
     l.click(id[1]);
     l.toggle(c[0]);
     assert_eq!(l.selection(), vec![c[0], id[1]]);
+    l.step_in_selection(1);
+    assert_eq!(l.focus, Some(id[1]));
     assert_eq!(l.give_look(id[0], graded.clone()), id[0]);
     let other = l.give_look(id[0], Settings::default());
     assert_eq!(l.get(other).unwrap().copy, 2);

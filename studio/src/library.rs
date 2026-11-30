@@ -429,7 +429,7 @@ impl Library {
     /// Move the focus within the selection, leaving the selection as it is.
     pub fn step_in_selection(&mut self, delta: isize) {
         self.rev += 1;
-        let ids: Vec<Id> = self.selected.iter().copied().collect();
+        let ids = self.selection();
         if ids.is_empty() {
             return;
         }
