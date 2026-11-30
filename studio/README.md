@@ -142,7 +142,8 @@ border and leaves it in the picture; Strip does the same and shows and exports o
 picture inside, in every view and thumbnail, without rendering again; Off does not look.
 
 Crop (R, or Crop in the rail) works on one photo at a time, in Detail, and holds the panel
-while it lasts. It shows a level frame at the middle of the view, as large as fits, with
+while it lasts. With several photos selected it crops the focused one and leaves the
+others, and the selection, as they are. It shows a level frame at the middle of the view, as large as fits, with
 the photo under it and the part outside the frame darkened. The frame stays in place and
 the photo moves under it, as in Photos and Lightroom. Drag inside the frame to slide the
 photo. Pinch, or scroll with ⌘, to make the photo larger or smaller about the pointer.

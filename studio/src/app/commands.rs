@@ -65,7 +65,7 @@ impl App {
             #[cfg(target_os = "macos")]
             Command::ShowInFinder => selected,
             Command::View(Mode::Detail) => focus.is_some(),
-            Command::Crop => self.cropping.is_some() || self.lib.selected().len() == 1 && focus.is_some_and(|it| it.ready()),
+            Command::Crop => self.cropping.is_some() || selected && focus.is_some_and(|it| it.ready()),
             Command::Swap => self.compare == Compare::Split,
             Command::Zoom(_) => self.mode != Mode::Survey,
             Command::Fit | Command::Actual => self.mode == Mode::Detail,
