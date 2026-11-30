@@ -111,7 +111,7 @@ the menu; plain keys go to the window, which leaves them to text being typed.
 | ⇧⌘E | Export the selected photos |
 | G / N / E or Return | Grid / Survey / Detail |
 | Esc | Put the test strip away, or with none shown go back to the grid |
-| Arrow keys | Next or previous photo; ⇧ extends the selection in the library |
+| Arrow keys | Next or previous photo, among the selected photos in Survey and, with more than one selected, in Detail; ⇧ extends the selection in the library |
 | ⌘A / ⌘D | Select all / none |
 | Delete or Backspace | Remove from the library (the file stays on disk; ⌘Z puts it back) |
 | S | Star the selection, or in Detail the photo shown, or take the stars away |

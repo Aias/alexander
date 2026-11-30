@@ -601,8 +601,9 @@ impl App {
             if ext || k(none, key) {
                 let delta = dx + dy * if self.mode == Mode::Grid { self.grid_cols as isize } else { 1 };
                 match self.mode {
-                    Mode::Survey => self.lib.step_in_selection(delta),
-                    _ => self.lib.step(delta, ext && self.mode == Mode::Grid),
+                    Mode::Grid => self.lib.step(delta, ext),
+                    Mode::Detail if self.lib.selected().len() < 2 => self.lib.step(delta, false),
+                    _ => self.lib.step_in_selection(delta),
                 }
                 moved = true;
             }
