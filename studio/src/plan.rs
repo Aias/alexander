@@ -4,7 +4,7 @@
 
 use crate::film::{contrast_index, curve_x, interp, Dev, Film, FilmKind, CURVE_N};
 use crate::frame::Area;
-use crate::params::{Frame, Repro, Settings, View};
+use crate::params::{Frame, Repro, Settings, ToneMode, View};
 use crate::tone::{compress_tau, Paper, PAPER_N};
 
 /// A blur as a weighted sum of Gaussians. `sigma` 0 stands for the unblurred image.
@@ -86,6 +86,10 @@ pub struct ViewPlan {
     pub solid: f32,
     pub scan_black: f32,
     pub scan_white: f32,
+    pub tone_mode: ToneMode,
+    pub tone_lightness: f32,
+    pub tone_chroma: f32,
+    pub tone_hue: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -272,6 +276,10 @@ impl Planner {
             solid: if s.repro == Repro::Book { press_solid as f32 } else { 0.0 },
             scan_black: s.scan_black as f32,
             scan_white: s.scan_white as f32,
+            tone_mode: s.tone_mode,
+            tone_lightness: s.tone_lightness.clamp(0.0, 1.0) as f32,
+            tone_chroma: s.tone_chroma.max(0.0) as f32,
+            tone_hue: s.tone_hue.rem_euclid(360.0) as f32,
         };
         let _ = contrast_index;
         Plan {

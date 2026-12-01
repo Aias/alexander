@@ -190,8 +190,8 @@ size is 0. Auto exposure
 and the display value it places the median at share a row. Clicking a
 heading opens or closes it. A setting off its default underlines its name under the
 pointer, and clicking the name restores the default; double-clicking a slider does the
-same. Holding ⌥ over a setting's name shows what it does and where its value comes from. A slider's value, shown to two decimals at most, can also be dragged or typed. Stock, Filter, Border and Finish are
-rows of toggles; the full names of the stocks and finishes are in their tooltips. Copy, Paste and Reset sit under the knobs, and the
+same. Holding ⌥ over a setting's name shows what it does and where its value comes from. A slider's value, shown to two decimals at most, can also be dragged or typed. Stock, Filter, Border, Tone and Finish are
+rows of toggles; the full names of the stocks and finishes are in their tooltips. Tone sits at the end of Print as a colour swatch (pure black by default) followed by a Tint/Ink toggle: clicking the swatch opens a perceptual OKLCH wheel (as in Lightroom's Color Grading) with Hue and Chroma sliders, plus Lightness in Ink mode. Tint colours the midtones while keeping blacks black and whites white; Ink replaces black with the chosen colour and fades to paper white. Copy, Paste and Reset sit under the knobs, and the
 ••• menu in the Presets heading, as in Lightroom's Presets panel, saves and loads looks as JSON and copies the look as `twb2.py` flags. In
 Detail 100% means one pixel of the simulation grid to one pixel of the screen.
 

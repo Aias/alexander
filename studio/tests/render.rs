@@ -3,7 +3,7 @@
 use alexander_studio::engine::Engine;
 use alexander_studio::film::{Dev, FilmKind, Filter};
 use alexander_studio::gpu::Precision;
-use alexander_studio::params::{Repro, Settings, View};
+use alexander_studio::params::{Repro, Settings, ToneMode, View};
 use alexander_studio::plan::Planner;
 use alexander_studio::tone;
 use std::path::PathBuf;
@@ -169,4 +169,78 @@ fn grain_statistics_match_python() {
         }
     }
     assert!(failures.is_empty(), "grain statistics differ from twb2.py:\n{}", failures.join("\n"));
+}
+
+/// Monochrome toning runs only in the canvas pass (reusing every stage), matches the CPU
+/// OKLCH model across Tint and Ink modes and all view modes, and stays strictly neutral
+/// when left at default pure black.
+#[test]
+fn monochrome_toning_matches_cpu_and_reuses_stages() {
+    let Some((mut engine, _)) = Engine::headless(Precision::Full) else {
+        return;
+    };
+    let scene = image::open(fixtures().join("scene.png")).unwrap().into_rgba8();
+    let (w, h) = scene.dimensions();
+    let mut photo = engine.upload(scene.as_raw(), w, h);
+    let mut planner = Planner::new();
+
+    // Base untinted print
+    let neutral = base();
+    let plan0 = planner.plan(&neutral, (w, h), 0.0, None, engine.gpu.max_dim);
+    assert!(engine.render(&mut photo, &plan0).is_some());
+    let (_, _, base_rgba) = engine.read_display(&mut photo, &plan0.view, 1);
+    assert!(base_rgba.as_chunks::<4>().0.iter().all(|p| p[0] == p[1] && p[1] == p[2]), "default must be strictly neutral");
+
+    // Midtone tint (blue) reuses all stages and matches CPU OKLCH math
+    let tinted = Settings { tone_mode: ToneMode::Tint, tone_hue: 255.0, tone_chroma: 0.14, ..neutral.clone() };
+    let plan_tint = planner.plan(&tinted, (w, h), 0.0, None, engine.gpu.max_dim);
+    assert_eq!(engine.render(&mut photo, &plan_tint), None, "toning should not redo simulation stages");
+    let (_, _, tint_rgba) = engine.read_display(&mut photo, &plan_tint.view, 1);
+    let mut max_diff = 0.0f64;
+    let mut saw_blue = false;
+    for (b, t) in base_rgba.as_chunks::<4>().0.iter().zip(tint_rgba.as_chunks::<4>().0) {
+        let want = tone::tone_rgb_lin(tone::srgb_to_lin(b[1] as f64), ToneMode::Tint, 0.0, 0.14, 255.0).map(tone::lin_to_srgb);
+        for c in 0..3 {
+            max_diff = max_diff.max((t[c] as f64 - want[c]).abs());
+        }
+        if b[1] > 0.3 && b[1] < 0.7 {
+            assert!(t[2] > t[0] + 0.05, "blue tint midtone should have B > R: {t:?}");
+            saw_blue = true;
+        }
+    }
+    assert!(saw_blue);
+    assert!(max_diff < 0.002, "Tint GPU vs CPU max diff {max_diff}");
+
+    // Single-ink monotone (deep forest green) reuses all stages and matches CPU OKLCH math
+    let inked = Settings { tone_mode: ToneMode::Ink, tone_lightness: 0.30, tone_chroma: 0.08, tone_hue: 155.0, ..neutral.clone() };
+    let plan_ink = planner.plan(&inked, (w, h), 0.0, None, engine.gpu.max_dim);
+    assert_eq!(engine.render(&mut photo, &plan_ink), None, "ink toning should not redo simulation stages");
+    let (_, _, ink_rgba) = engine.read_display(&mut photo, &plan_ink.view, 1);
+    let mut max_diff_ink = 0.0f64;
+    let mut saw_green_shadow = false;
+    for (b, t) in base_rgba.as_chunks::<4>().0.iter().zip(ink_rgba.as_chunks::<4>().0) {
+        let want = tone::tone_rgb_lin(tone::srgb_to_lin(b[1] as f64), ToneMode::Ink, 0.30, 0.08, 155.0).map(tone::lin_to_srgb);
+        for c in 0..3 {
+            max_diff_ink = max_diff_ink.max((t[c] as f64 - want[c]).abs());
+        }
+        if b[1] < 0.15 {
+            assert!(t[1] > t[0] && t[1] > t[2], "forest ink shadow should be green-dominant: {t:?}");
+            saw_green_shadow = true;
+        }
+    }
+    assert!(saw_green_shadow);
+    assert!(max_diff_ink < 0.002, "Ink GPU vs CPU max diff {max_diff_ink}");
+
+    // Book Scan and Book Page views also apply toning cleanly
+    let book_scan = Settings { repro: Repro::Book, view: Some(View::Scan), tone_mode: ToneMode::Tint, tone_hue: 255.0, tone_chroma: 0.12, ..neutral.clone() };
+    let p_scan = planner.plan(&book_scan, (w, h), 0.0, None, engine.gpu.max_dim);
+    engine.render(&mut photo, &p_scan);
+    let (_, _, scan_rgba) = engine.read_display(&mut photo, &p_scan.view, 1);
+    assert!(scan_rgba.as_chunks::<4>().0.iter().any(|p| p[2] > p[0] + 0.05), "Book Scan view should be tinted");
+
+    let book_page = Settings { repro: Repro::Book, view: Some(View::Page), tone_mode: ToneMode::Ink, tone_lightness: 0.28, tone_chroma: 0.09, tone_hue: 255.0, ..neutral };
+    let p_page = planner.plan(&book_page, (w, h), 0.0, None, engine.gpu.max_dim);
+    assert_eq!(engine.render(&mut photo, &p_page), None);
+    let (_, _, page_rgba) = engine.read_display(&mut photo, &p_page.view, 1);
+    assert!(page_rgba.as_chunks::<4>().0.iter().any(|p| p[2] > p[0] + 0.05), "Book Page view should be toned");
 }

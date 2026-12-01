@@ -618,17 +618,73 @@ def halftone_on_page(R, p, mm):
 
 
 # ---------- viewing ---------------------------------------------------------------------
+def oklab_to_lin_rgb(L, a, b):
+    l_ = L + 0.3963377774 * a + 0.2158037573 * b
+    m_ = L - 0.1055613458 * a - 0.0638541728 * b
+    s_ = L - 0.0894841775 * a - 1.2914855480 * b
+    l, m, s = l_ * l_ * l_, m_ * m_ * m_, s_ * s_ * s_
+    return (
+         4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    )
+
+
+def oklch_to_lin_rgb(L, C, h_deg):
+    L = np.clip(L, 0.0, 1.0)
+    C = np.maximum(C, 0.0)
+    rad = math.radians(h_deg)
+    ch, sh = math.cos(rad), math.sin(rad)
+    r, g, b = oklab_to_lin_rgb(L, C * ch, C * sh)
+    ok = (r >= 0.0) & (r <= 1.0) & (g >= 0.0) & (g <= 1.0) & (b >= 0.0) & (b <= 1.0)
+    if np.all(ok):
+        return np.stack([r, g, b], -1)
+    lo = np.where(ok, C, 0.0)
+    hi = np.where(ok, C, C)
+    for _ in range(14):
+        mid = 0.5 * (lo + hi)
+        rm, gm, bm = oklab_to_lin_rgb(L, mid * ch, mid * sh)
+        in_g = (rm >= 0.0) & (rm <= 1.0) & (gm >= 0.0) & (gm <= 1.0) & (bm >= 0.0) & (bm <= 1.0)
+        lo = np.where(in_g, mid, lo)
+        hi = np.where(in_g, hi, mid)
+    r, g, b = oklab_to_lin_rgb(L, lo * ch, lo * sh)
+    return np.clip(np.stack([r, g, b], -1), 0.0, 1.0)
+
+
+def apply_tone(R, p):
+    """Apply monochrome OKLCH toning to linear reflectance R in [0, 1]."""
+    mode = getattr(p, "tone_mode", "tint")
+    chroma = max(float(getattr(p, "tone_chroma", 0.0)), 0.0)
+    lightness = float(np.clip(getattr(p, "tone_lightness", 0.0), 0.0, 1.0))
+    hue = float(getattr(p, "tone_hue", 0.0)) % 360.0
+    y = np.clip(R, 0.0, 1.0)
+    if mode == "ink":
+        if chroma <= 1e-6 and lightness <= 1e-6:
+            return None
+        ink = oklch_to_lin_rgb(np.float64(lightness), np.float64(chroma), hue)
+        return ink[None, None, :] * (1.0 - y[..., None]) + y[..., None]
+    if chroma <= 1e-6:
+        return None
+    L = np.cbrt(y)
+    want = chroma * 4.0 * L * (1.0 - L)
+    return oklch_to_lin_rgb(L, want, hue)
+
+
 def view(R, solid, p):
     """Reflectance -> display values. 'scan' sets levels the way the reference scans
     were made; 'page' shows true ink on cream paper; 'print' shows the darkroom print."""
     if p.view == "scan":
         e, ek = lin_to_srgb(R), float(lin_to_srgb(np.float64(solid)))
-        out = p.scan_black + (e - ek) / (p.scan_white - ek) * (1.0 - p.scan_black)
-        return np.clip(out, 0, 1)[..., None].repeat(3, -1)
+        out = np.clip(p.scan_black + (e - ek) / (p.scan_white - ek) * (1.0 - p.scan_black), 0, 1)
+        toned = apply_tone(srgb_to_lin(out), p)
+        return lin_to_srgb(toned) if toned is not None else out[..., None].repeat(3, -1)
     if p.view == "page":
         paper = srgb_to_lin(np.array(PAPER_CREAM))
-        return lin_to_srgb(np.clip(R, 0, 1)[..., None] * paper)
-    return lin_to_srgb(np.clip(R, 0, 1))[..., None].repeat(3, -1)
+        toned = apply_tone(R, p)
+        base = toned if toned is not None else np.clip(R, 0, 1)[..., None]
+        return lin_to_srgb(base * paper)
+    toned = apply_tone(R, p)
+    return lin_to_srgb(toned) if toned is not None else lin_to_srgb(np.clip(R, 0, 1))[..., None].repeat(3, -1)
 
 
 def page_size_mm(long_edge_px, p):
@@ -790,6 +846,14 @@ def parser():
                    help="pull the picture's tones toward the range the book's own pages share, from 0 (a "
                         "straight darkroom print) to 1 (matched, default). The book's pages keep their "
                         "shadows more open than a straight print")
+    g.add_argument("--tone-mode", choices=("tint", "ink"), default="tint",
+                   help="how monochrome toning applies: tint = OKLCH midtone tint keeping pure black and white "
+                        "(default); ink = single-ink monotone replacing black with the chosen colour")
+    g.add_argument("--tone-hue", type=float, default=0.0, help="OKLCH hue angle of the monochrome tone, degrees")
+    g.add_argument("--tone-chroma", type=float, default=0.0,
+                   help="OKLCH chroma of the monochrome tone (0 = neutral black and white, default)")
+    g.add_argument("--tone-lightness", type=float, default=0.0,
+                   help="OKLCH lightness of the ink colour in --tone-mode ink (0 = black, default)")
     g = ap.add_argument_group("copied from a printed page (with --repro copy)")
     g.add_argument("--copy-blur", type=float, default=0.35,
                    help="softness of the copy, in thousandths of the picture's long edge. The reference "
