@@ -3,13 +3,14 @@
 //! Each knob of the look carries the switch that puts its setting on the test strip.
 
 use super::help::help;
-use super::theme::{label_family, title_font, CORNER, FILL_1, FILL_2, FILL_3, LABEL, PANEL, PLAIN, QUIET, STRONG, WELL};
-use super::views::segmented;
+use super::theme::{label_family, title_font, CORNER, FILL_1, FILL_2, FILL_3, LABEL, PANEL, PLAIN, QUIET, SHADOW, STRONG, WELL};
+use super::views::{segmented, uv};
 use super::{App, Command, Mode};
 use alexander_studio::film::{Dev, FilmKind, Filter};
-use alexander_studio::params::{Frame, Repro, Settings, View};
+use alexander_studio::params::{Frame, Repro, Settings, ToneMode, View};
+use alexander_studio::tone::{self, TONE_MAX_CHROMA, TONE_WHEEL_L};
 use egui::collapsing_header::CollapsingState;
-use egui::{pos2, vec2, Align, Align2, Button, Color32, ComboBox, CornerRadius, CursorIcon, DragValue, EventFilter, Key, Layout, Margin, Modifiers, Rect, RichText, Sense, Shape, Stroke, TextStyle, TextWrapMode, Ui, WidgetText};
+use egui::{pos2, vec2, Align, Align2, Button, Color32, ColorImage, ComboBox, CornerRadius, CursorIcon, DragValue, EventFilter, Key, Layout, Margin, Modifiers, Popup, PopupCloseBehavior, Rect, RichText, Sense, Shape, Stroke, StrokeKind, TextStyle, TextWrapMode, TextureHandle, TextureOptions, Ui, Vec2, WidgetText};
 use std::ops::RangeInclusive;
 
 const LABEL_W: f32 = 116.0;
@@ -448,6 +449,7 @@ fn knobs(ui: &mut Ui, s: &mut Settings, bordered: bool, strip: &mut Vec<Knob>) {
         Knob::new("Grey density", "Print density of a metered grey", |s| &mut s.print_grey, 0.3..=1.3, 2).show(ui, s, strip);
         Knob::new("Enlarger blur", "µm on the film", |s| &mut s.enlarger_um, 0.0..=15.0, 1).show(ui, s, strip);
         Knob::new("House tones", "0: straight print. 1: the book's tone range", |s| &mut s.house, 0.0..=1.0, 2).show(ui, s, strip);
+        tone_row(ui, s, &d);
     });
     section(ui, "Reproduction", true, None, |ui| {
         toggles(ui, "Finish", "", &mut s.repro, d.repro, &[(Repro::None, "Print", ""), (Repro::Copy, "Copy", "Copied from a page"), (Repro::Book, "Book", "Book page")]);
@@ -487,6 +489,251 @@ fn knobs(ui: &mut Ui, s: &mut Settings, bordered: bool, strip: &mut Vec<Knob>) {
                     Knob::new("Scan white", "Page value sent to white", |s| &mut s.scan_white, 0.7..=1.0, 2).show(ui, s, strip);
                 }
             }
+        }
+    });
+}
+
+fn srgb_color(rgb: [f64; 3]) -> Color32 {
+    let b = |v: f64| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    Color32::from_rgb(b(rgb[0]), b(rgb[1]), b(rgb[2]))
+}
+
+/// The colour shown on the swatch and wheel handle: pure black when untinted, the midtone
+/// colour in Tint mode, or the chosen ink colour in Ink mode.
+fn tone_swatch_color(s: &Settings) -> Color32 {
+    if !s.tone_active() {
+        return Color32::BLACK;
+    }
+    let l = match s.tone_mode {
+        ToneMode::Tint => TONE_WHEEL_L,
+        ToneMode::Ink => s.tone_lightness,
+    };
+    srgb_color(tone::oklch_to_srgb(l, s.tone_chroma, s.tone_hue))
+}
+
+/// Cached 256 px OKLCH Hue × Chroma wheel rendered at `TONE_WHEEL_L`.
+fn oklch_wheel_texture(ctx: &egui::Context) -> TextureHandle {
+    let id = egui::Id::unique("oklch_tone_wheel");
+    if let Some(tex) = ctx.data(|d| d.get_temp::<TextureHandle>(id)) {
+        return tex;
+    }
+    let n = 256usize;
+    let half = (n as f64 - 1.0) * 0.5;
+    let radius = half - 1.0;
+    let mut pixels = Vec::with_capacity(n * n);
+    for y in 0..n {
+        for x in 0..n {
+            let dx = (x as f64 - half) / radius;
+            let dy = -(y as f64 - half) / radius;
+            let dist = dx.hypot(dy);
+            let edge = ((1.0 - dist) * radius + 0.5).clamp(0.0, 1.0);
+            if edge <= 0.0 {
+                pixels.push(Color32::TRANSPARENT);
+            } else {
+                let c = dist.min(1.0) * TONE_MAX_CHROMA;
+                let h = dy.atan2(dx).to_degrees().rem_euclid(360.0);
+                let rgb = tone::oklch_to_srgb(TONE_WHEEL_L, c, h);
+                let b = |v: f64| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                let a = (edge * 255.0 + 0.5) as u8;
+                pixels.push(Color32::from_rgba_unmultiplied(b(rgb[0]), b(rgb[1]), b(rgb[2]), a));
+            }
+        }
+    }
+    let tex = ctx.load_texture("oklch_tone_wheel", ColorImage::new([n, n], pixels), TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
+    tex
+}
+
+/// Single-row monochrome tone selector: a colour swatch (pure black by default) that opens
+/// a perceptual OKLCH picker popup, followed by the Tint / Ink mode toggle.
+fn tone_row(ui: &mut Ui, s: &mut Settings, d: &Settings) {
+    let changed = s.tone_mode != d.tone_mode || s.tone_chroma > 1e-6 || s.tone_lightness > 1e-6;
+    let tip = "Monochrome colour. Pure black is neutral; click the swatch to pick a colour in OKLCH";
+    let mut swatch_resp = None;
+    let reset = row(ui, "Tone", tip, changed, |ui| {
+        let h = ui.spacing().interact_size.y + 2.0;
+        let (rect, r) = ui.allocate_exact_size(vec2(30.0, h), Sense::click());
+        let popup_id = egui::Id::unique("tone_popup");
+        let open = Popup::is_id_open(ui.ctx(), popup_id);
+        let fill = tone_swatch_color(s);
+        let stroke = if open || r.hovered() { STRONG } else { FILL_2 };
+        ui.painter().rect_filled(rect, CORNER, fill);
+        ui.painter().rect_stroke(rect, CORNER, Stroke::new(1.0, stroke), StrokeKind::Inside);
+        let r = r.on_hover_text(if s.tone_active() { "Change monochrome colour" } else { "Choose monochrome colour" });
+        swatch_resp = Some(r);
+        ui.style_mut().override_text_style = Some(TextStyle::Small);
+        let prev_mode = s.tone_mode;
+        ui.add_sized([ui.available_width(), h], |ui: &mut Ui| {
+            segmented(
+                ui,
+                &mut s.tone_mode,
+                &[
+                    (ToneMode::Tint, "Tint", "Tints midtones while keeping blacks black and whites white"),
+                    (ToneMode::Ink, "Ink", "Single-ink monotone: the chosen colour replaces black and fades to paper white"),
+                ],
+            )
+        });
+        if prev_mode != ToneMode::Ink && s.tone_mode == ToneMode::Ink && s.tone_chroma > 1e-6 && s.tone_lightness <= 1e-6 {
+            s.tone_lightness = 0.30;
+        }
+    });
+    if reset {
+        s.tone_mode = d.tone_mode;
+        s.tone_lightness = d.tone_lightness;
+        s.tone_chroma = d.tone_chroma;
+        s.tone_hue = d.tone_hue;
+    }
+    if let Some(r) = swatch_resp {
+        Popup::from_toggle_button_response(&r)
+            .id(egui::Id::unique("tone_popup"))
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+            .gap(4.0)
+            .frame(egui::Frame::popup(ui.style()).inner_margin(10))
+            .show(|ui| {
+                tone_picker(ui, s, d);
+            });
+    }
+}
+
+/// The OKLCH popup picker: a perceptual Hue × Chroma wheel (as in Lightroom's Color Grading),
+/// OKLCH sliders, a monochrome tone ramp preview and a one-click reset to pure black.
+fn tone_picker(ui: &mut Ui, s: &mut Settings, d: &Settings) {
+    ui.set_width(214.0);
+    ui.spacing_mut().item_spacing.y = 7.0;
+    ui.horizontal(|ui| {
+        let heading = match s.tone_mode {
+            ToneMode::Tint => "Midtone Tint · OKLCH",
+            ToneMode::Ink => "Monotone Ink · OKLCH",
+        };
+        ui.label(RichText::new(heading).font(title_font()).color(STRONG));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if ui.add_enabled(s.tone_active(), Button::new(RichText::new("Black").small()).min_size(vec2(44.0, 20.0))).clicked() {
+                s.tone_lightness = d.tone_lightness;
+                s.tone_chroma = d.tone_chroma;
+                s.tone_hue = d.tone_hue;
+            }
+        });
+    });
+
+    // 2D OKLCH Hue × Chroma wheel
+    let wheel_size = 184.0f32;
+    let tex = oklch_wheel_texture(ui.ctx());
+    let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), wheel_size), Sense::hover());
+    let wheel_rect = Rect::from_center_size(area.center(), Vec2::splat(wheel_size));
+    let r = ui.interact(wheel_rect, ui.make_persistent_id("tone_wheel"), Sense::click_and_drag());
+    let center = wheel_rect.center();
+    let radius = wheel_size * 0.5 - 2.0;
+
+    if let Some(pos) = r.interact_pointer_pos().filter(|_| r.is_pointer_button_down_on()) {
+        let dx = (pos.x - center.x) as f64;
+        let dy = -(pos.y - center.y) as f64;
+        let dist_px = dx.hypot(dy);
+        if dist_px < 4.0 {
+            s.tone_chroma = 0.0;
+            if s.tone_mode == ToneMode::Tint {
+                s.tone_lightness = 0.0;
+            }
+        } else {
+            let frac = (dist_px / radius as f64).clamp(0.0, 1.0);
+            s.tone_hue = dy.atan2(dx).to_degrees().rem_euclid(360.0);
+            s.tone_chroma = frac * TONE_MAX_CHROMA;
+            if s.tone_lightness <= 1e-6 {
+                s.tone_lightness = 0.30;
+            }
+        }
+    }
+    if r.double_clicked() {
+        s.tone_lightness = d.tone_lightness;
+        s.tone_chroma = d.tone_chroma;
+        s.tone_hue = d.tone_hue;
+    }
+
+    let p = ui.painter();
+    p.image(tex.id(), wheel_rect, uv(), Color32::WHITE);
+    p.circle_stroke(center, radius, Stroke::new(1.0, FILL_2));
+    p.circle_filled(center, 2.5, FILL_3);
+
+    let frac = (s.tone_chroma / TONE_MAX_CHROMA).clamp(0.0, 1.0) as f32;
+    let rad = (s.tone_hue as f32).to_radians();
+    let handle = pos2(center.x + frac * radius * rad.cos(), center.y - frac * radius * rad.sin());
+    if frac > 0.01 {
+        p.line_segment([center, handle], Stroke::new(1.0, SHADOW));
+        p.line_segment([center, handle], Stroke::new(1.0, Color32::from_white_alpha(180)));
+    }
+    let fill = tone_swatch_color(s);
+    p.circle_filled(handle, 6.0, fill);
+    p.circle_stroke(handle, 7.0, Stroke::new(1.5, SHADOW));
+    p.circle_stroke(handle, 6.0, Stroke::new(1.5, Color32::WHITE));
+
+    // Perceptual OKLCH sliders
+    picker_slider(ui, "Hue", &mut s.tone_hue, 0.0..=360.0, 0, "°", true);
+    let was_zero = s.tone_chroma <= 1e-6;
+    picker_slider(ui, "Chroma", &mut s.tone_chroma, 0.0..=TONE_MAX_CHROMA, 2, "", false);
+    if was_zero && s.tone_chroma > 1e-6 && s.tone_lightness <= 1e-6 {
+        s.tone_lightness = 0.30;
+    }
+    if s.tone_mode == ToneMode::Ink {
+        let mut l_pct = s.tone_lightness * 100.0;
+        picker_slider(ui, "Lightness", &mut l_pct, 0.0..=85.0, 0, "%", false);
+        s.tone_lightness = (l_pct / 100.0).clamp(0.0, 1.0);
+    }
+
+    // Monochrome tone ramp preview (shadows → highlights)
+    let (ramp, _) = ui.allocate_exact_size(vec2(ui.available_width(), 12.0), Sense::hover());
+    let steps = 48usize;
+    let sw = ramp.width() / steps as f32;
+    for i in 0..steps {
+        let v = i as f64 / (steps - 1) as f64;
+        let rgb = tone::tone_rgb_lin(tone::srgb_to_lin(v), s.tone_mode, s.tone_lightness, s.tone_chroma, s.tone_hue).map(tone::lin_to_srgb);
+        let x0 = ramp.left() + i as f32 * sw;
+        let x1 = if i + 1 == steps { ramp.right() } else { x0 + sw + 0.5 };
+        ui.painter().rect_filled(Rect::from_min_max(pos2(x0, ramp.top()), pos2(x1, ramp.bottom())), CornerRadius::ZERO, srgb_color(rgb));
+    }
+    ui.painter().rect_stroke(ramp, CornerRadius::same(2), Stroke::new(1.0, FILL_2), StrokeKind::Inside);
+}
+
+fn picker_slider(ui: &mut Ui, label: &str, v: &mut f64, range: RangeInclusive<f64>, decimals: usize, suffix: &str, hue_rail: bool) {
+    ui.horizontal(|ui| {
+        let changed = v.abs() > 1e-6;
+        let (lrect, lr) = ui.allocate_exact_size(vec2(58.0, ui.spacing().interact_size.y), if changed { Sense::click() } else { Sense::hover() });
+        let link = changed && lr.hovered();
+        if link {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        let text = RichText::new(label).family(label_family()).color(if link { STRONG } else { LABEL });
+        let galley = WidgetText::from(if link { text.underline() } else { text }).into_galley(ui, Some(TextWrapMode::Truncate), lrect.width(), TextStyle::Body);
+        ui.painter().galley(pos2(lrect.left(), lrect.center().y - galley.size().y / 2.0), galley, LABEL);
+        if changed && lr.clicked() {
+            *v = 0.0;
+        }
+        let speed = (range.end() - range.start()) / 300.0;
+        let val_w = 42.0;
+        let w = ui.available_width() - val_w - ui.spacing().item_spacing.x;
+        let r = if hue_rail {
+            let sr = slider(ui, v, range.clone(), w, false);
+            let rail = sr.rect.x_range().shrink(HANDLE_R + 1.0);
+            let y = sr.rect.center().y;
+            let n = 24usize;
+            for i in 0..n {
+                let h0 = i as f64 / n as f64 * 360.0;
+                let x0 = rail.min + rail.span() * i as f32 / n as f32;
+                let x1 = rail.min + rail.span() * (i + 1) as f32 / n as f32;
+                let c = srgb_color(tone::oklch_to_srgb(TONE_WHEEL_L, 0.14, h0));
+                ui.painter().line_segment([pos2(x0, y), pos2(x1, y)], Stroke::new(3.0, c));
+            }
+            let cx = rail.min + rail.span() * fraction(*v, &range, false) as f32;
+            let lit = sr.hovered() || sr.dragged() || sr.has_focus();
+            ui.painter().circle_filled(pos2(cx, y), HANDLE_R + if lit { 1.0 } else { 0.0 }, if lit { Color32::WHITE } else { PLAIN });
+            sr
+        } else {
+            slider(ui, v, range.clone(), w, false)
+        };
+        ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+        ui.visuals_mut().widgets.inactive.fg_stroke.color = if !changed { QUIET } else { STRONG };
+        ui.spacing_mut().button_padding.x = 2.0;
+        ui.add_sized([val_w, ui.spacing().interact_size.y], DragValue::new(v).range(range).speed(speed).custom_formatter(|x, _| format!("{x:.decimals$}{suffix}")));
+        if r.double_clicked() {
+            *v = 0.0;
         }
     });
 }

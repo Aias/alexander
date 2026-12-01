@@ -134,6 +134,7 @@ fn every_knob_is_carried() {
                 "filter" => serde_json::json!("Red"),
                 "repro" => serde_json::json!("Book"),
                 "frame" => serde_json::json!("Strip"),
+                "tone_mode" => serde_json::json!("Ink"),
                 other => panic!("no test value for {other}"),
             },
             other => panic!("unexpected {other}"),

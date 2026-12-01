@@ -13,7 +13,7 @@
 use alexander_studio::engine::{Canvas, Engine, Photo, Stage};
 use alexander_studio::library::{Id, Item, Library};
 use alexander_studio::load::{self, Pixels};
-use alexander_studio::params::{Settings, View};
+use alexander_studio::params::{Settings, ToneMode, View};
 use alexander_studio::plan::{Plan, Planner, ViewPlan};
 use egui::TextureId;
 use std::borrow::Cow;
@@ -161,7 +161,7 @@ pub struct Tiers {
 }
 
 pub fn default_view() -> ViewPlan {
-    ViewPlan { mode: View::Print, solid: 0.0, scan_black: 0.0, scan_white: 1.0 }
+    ViewPlan { mode: View::Print, solid: 0.0, scan_black: 0.0, scan_white: 1.0, tone_mode: ToneMode::Tint, tone_lightness: 0.0, tone_chroma: 0.0, tone_hue: 0.0 }
 }
 
 impl Tiers {

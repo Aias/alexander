@@ -19,6 +19,14 @@ pub enum View {
     Page,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ToneMode {
+    /// Tints midtones in OKLCH while keeping pure black black and white white.
+    Tint,
+    /// Single-ink monotone: the chosen color replaces black and fades to paper white.
+    Ink,
+}
+
 /// What to do about a uniform border round the picture (see `frame`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Frame {
@@ -74,6 +82,10 @@ pub struct Settings {
     pub print_grey: f64,
     pub enlarger_um: f64,
     pub house: f64,
+    pub tone_mode: ToneMode,
+    pub tone_lightness: f64,
+    pub tone_chroma: f64,
+    pub tone_hue: f64,
     // copied from a printed page
     pub copy_blur: f64,
     pub copy_gain: f64,
@@ -126,6 +138,10 @@ impl Default for Settings {
             print_grey: 0.7,
             enlarger_um: 7.0,
             house: 1.0,
+            tone_mode: ToneMode::Tint,
+            tone_lightness: 0.0,
+            tone_chroma: 0.0,
+            tone_hue: 0.0,
             copy_blur: 0.35,
             copy_gain: 1.2,
             copy_drop: 0.05,
@@ -150,6 +166,14 @@ impl Default for Settings {
 impl Settings {
     pub fn view_mode(&self) -> View {
         self.view.unwrap_or(if self.repro == Repro::Book { View::Scan } else { View::Print })
+    }
+
+    /// Whether the photo has a monochrome colour other than neutral black.
+    pub fn tone_active(&self) -> bool {
+        match self.tone_mode {
+            ToneMode::Tint => self.tone_chroma > 1e-6,
+            ToneMode::Ink => self.tone_chroma > 1e-6 || self.tone_lightness > 1e-6,
+        }
     }
 
     /// The `twb2.py` flags that reproduce these settings. Only values that differ from the
@@ -181,6 +205,13 @@ impl Settings {
         num("print-grey", self.print_grey, d.print_grey);
         num("enlarger-um", self.enlarger_um, d.enlarger_um);
         num("house", self.house, d.house);
+        if self.tone_active() {
+            if self.tone_mode == ToneMode::Ink {
+                num("tone-lightness", self.tone_lightness, d.tone_lightness);
+            }
+            num("tone-chroma", self.tone_chroma, d.tone_chroma);
+            num("tone-hue", self.tone_hue, d.tone_hue);
+        }
         num("copy-blur", self.copy_blur, d.copy_blur);
         num("copy-gain", self.copy_gain, d.copy_gain);
         num("copy-drop", self.copy_drop, d.copy_drop);
@@ -195,6 +226,9 @@ impl Settings {
         num("paper-scatter-mm", self.paper_scatter_mm, d.paper_scatter_mm);
         num("scan-black", self.scan_black, d.scan_black);
         num("scan-white", self.scan_white, d.scan_white);
+        if self.tone_active() && self.tone_mode == ToneMode::Ink {
+            f.push("--tone-mode ink".into());
+        }
         if self.film != d.film {
             f.push(format!("--film {}", self.film.cli()));
         }

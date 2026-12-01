@@ -1,7 +1,11 @@
 //! Paper, tone and curve helpers of `twb2.py`, ported exactly.
 
 use crate::film::interp;
+use crate::params::ToneMode;
 use serde_json::Value;
+
+pub const TONE_MAX_CHROMA: f64 = 0.22;
+pub const TONE_WHEEL_L: f64 = 0.56;
 
 const POLYMAX_JSON: &str = include_str!("../../data/polymax.json");
 
@@ -279,4 +283,82 @@ pub fn auto_ev(median: f64, top: f64, target: f64) -> f64 {
     let lin = srgb_to_lin;
     let auto = 0.5 * ((lin(target) / lin(median).max(1e-4)).log2() + (lin(0.90) / lin(top).max(1e-4)).log2());
     auto.clamp(-1.0, 2.5)
+}
+
+/// OKLab (L, a, b) to linear sRGB (may lie outside [0, 1] when out of gamut).
+pub fn oklab_to_lin_rgb(l: f64, a: f64, b: f64) -> [f64; 3] {
+    let l_ = l + 0.3963377774 * a + 0.2158037573 * b;
+    let m_ = l - 0.1055613458 * a - 0.0638541728 * b;
+    let s_ = l - 0.0894841775 * a - 1.2914855480 * b;
+    let (ll, mm, ss) = (l_ * l_ * l_, m_ * m_ * m_, s_ * s_ * s_);
+    [
+        4.0767416621 * ll - 3.3077115913 * mm + 0.2309699292 * ss,
+        -1.2684380046 * ll + 2.6097574011 * mm - 0.3413193965 * ss,
+        -0.0041960863 * ll - 0.7034186147 * mm + 1.7076147010 * ss,
+    ]
+}
+
+fn in_gamut(rgb: [f64; 3]) -> bool {
+    rgb.iter().all(|&v| (0.0..=1.0).contains(&v))
+}
+
+/// OKLCH (lightness in [0, 1], chroma >= 0, hue in degrees) to linear sRGB, reducing
+/// chroma smoothly at fixed lightness and hue when the colour falls outside sRGB.
+pub fn oklch_to_lin_rgb(l: f64, c: f64, h_deg: f64) -> [f64; 3] {
+    let l = l.clamp(0.0, 1.0);
+    let c = c.max(0.0);
+    if l <= 0.0 {
+        return [0.0; 3];
+    }
+    if l >= 1.0 {
+        return [1.0; 3];
+    }
+    if c <= 0.0 {
+        let y = l * l * l;
+        return [y, y, y];
+    }
+    let rad = h_deg.to_radians();
+    let (ch, sh) = (rad.cos(), rad.sin());
+    let direct = oklab_to_lin_rgb(l, c * ch, c * sh);
+    if in_gamut(direct) {
+        return direct;
+    }
+    let (mut lo, mut hi) = (0.0, c);
+    for _ in 0..14 {
+        let mid = 0.5 * (lo + hi);
+        if in_gamut(oklab_to_lin_rgb(l, mid * ch, mid * sh)) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    oklab_to_lin_rgb(l, lo * ch, lo * sh).map(|v| v.clamp(0.0, 1.0))
+}
+
+/// OKLCH to display sRGB [0, 1], chroma-clamped into sRGB gamut.
+pub fn oklch_to_srgb(l: f64, c: f64, h_deg: f64) -> [f64; 3] {
+    oklch_to_lin_rgb(l, c, h_deg).map(|v| lin_to_srgb(v).clamp(0.0, 1.0))
+}
+
+/// Apply monochrome toning to linear reflectance `lum` in [0, 1], returning linear sRGB.
+/// Mirrors `apply_tone` in `stages.wgsl` and `twb2.py`.
+pub fn tone_rgb_lin(lum: f64, mode: ToneMode, l: f64, c: f64, h_deg: f64) -> [f64; 3] {
+    let y = lum.clamp(0.0, 1.0);
+    match mode {
+        ToneMode::Tint => {
+            if c <= 1e-6 || y <= 0.0 || y >= 1.0 {
+                return [y, y, y];
+            }
+            let pl = y.cbrt();
+            let want = c.max(0.0) * 4.0 * pl * (1.0 - pl);
+            oklch_to_lin_rgb(pl, want, h_deg)
+        }
+        ToneMode::Ink => {
+            if c <= 1e-6 && l <= 1e-6 {
+                return [y, y, y];
+            }
+            let ink = oklch_to_lin_rgb(l, c, h_deg);
+            [ink[0] * (1.0 - y) + y, ink[1] * (1.0 - y) + y, ink[2] * (1.0 - y) + y]
+        }
+    }
 }

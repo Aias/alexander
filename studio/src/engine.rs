@@ -11,7 +11,7 @@
 
 use crate::film::{CURVE_DX, CURVE_N, CURVE_X0};
 use crate::gpu::{Gpu, Pass, Precision, Tex};
-use crate::params::{Repro, View};
+use crate::params::{Repro, ToneMode, View};
 use crate::plan::{gauss_kernel, Plan, ViewPlan, FULL_RES_SIGMA};
 use crate::tone::{self, HOUSE_LUT_N, HOUSE_PCT, PAPER_CREAM, PAPER_DX, PAPER_N, PAPER_X0};
 use wgpu::TextureFormat as Format;
@@ -612,19 +612,31 @@ impl Engine {
         Some(first)
     }
 
-    fn canvas_numbers(view: &ViewPlan, c: &Canvas, level: u32, raw: bool) -> [[f32; 4]; 5] {
+    fn canvas_numbers(view: &ViewPlan, c: &Canvas, level: u32, raw: bool) -> [[f32; 4]; 6] {
         let mode = match view.mode {
             View::Print | View::White => 0.0,
             View::Scan => 1.0,
             View::Page => 2.0,
         };
         let cream = PAPER_CREAM.map(|v| tone::srgb_to_lin(v) as f32);
+        let tone = match view.tone_mode {
+            ToneMode::Tint if view.tone_chroma > 1e-6 => {
+                let rad = (view.tone_hue as f64).to_radians();
+                [view.tone_chroma, rad.cos() as f32, rad.sin() as f32, 1.0]
+            }
+            ToneMode::Ink if view.tone_chroma > 1e-6 || view.tone_lightness > 1e-6 => {
+                let ink = tone::oklch_to_lin_rgb(view.tone_lightness as f64, view.tone_chroma as f64, view.tone_hue as f64);
+                [ink[0] as f32, ink[1] as f32, ink[2] as f32, 2.0]
+            }
+            _ => [0.0; 4],
+        };
         [
             [c.origin[0], c.origin[1], c.scale, level as f32],
             [mode, tone::lin_to_srgb(view.solid as f64) as f32, view.scan_black, view.scan_white],
             [cream[0], cream[1], cream[2], if raw { 0.0 } else { 1.0 }],
             [c.source[0], if raw { 1.0 } else { 0.0 }, c.source[1], if c.clip { 1.0 } else { 0.0 }],
             [c.angle.cos(), c.angle.sin(), 0.0, 0.0],
+            tone,
         ]
     }
 

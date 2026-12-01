@@ -404,7 +404,55 @@ fn fs_mip(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 // v3 = (first canvas column showing the photo itself, 1 to write display values
 //       unconverted, the column after the last showing it, 1 to mark clipped values)
 // v4 = (cosine and sine of the angle the picture turns clockwise under the canvas)
+// v5 = monochrome tone: w = 0 off, w = 1 midtone tint (chroma, cos h, sin h),
+//      w = 2 single-ink monotone (linear ink r, g, b)
 // t0 the finished picture with its pyramid, t1 the photo
+
+fn oklab_to_lin_rgb(L: f32, a: f32, b: f32) -> vec3<f32> {
+    let l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    let m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    let s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+    let l = l_ * l_ * l_;
+    let m = m_ * m_ * m_;
+    let s = s_ * s_ * s_;
+    return vec3<f32>(
+         4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    );
+}
+
+fn in_gamut(rgb: vec3<f32>) -> bool {
+    return all(rgb >= vec3<f32>(0.0)) && all(rgb <= vec3<f32>(1.0));
+}
+
+fn apply_tone(lum: f32, tone: vec4<f32>) -> vec3<f32> {
+    let y = clamp(lum, 0.0, 1.0);
+    if (tone.w > 1.5) {
+        return mix(tone.rgb, vec3<f32>(1.0), y);
+    }
+    if (y <= 0.0 || y >= 1.0) {
+        return vec3<f32>(y);
+    }
+    let L = pow(y, 1.0 / 3.0);
+    let want = tone.x * 4.0 * L * (1.0 - L);
+    let h = tone.yz;
+    let direct = oklab_to_lin_rgb(L, want * h.x, want * h.y);
+    if (in_gamut(direct)) {
+        return direct;
+    }
+    var lo = 0.0;
+    var hi = want;
+    for (var i = 0; i < 12; i++) {
+        let mid = 0.5 * (lo + hi);
+        if (in_gamut(oklab_to_lin_rgb(L, mid * h.x, mid * h.y))) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return clamp(oklab_to_lin_rgb(L, lo * h.x, lo * h.y), vec3<f32>(0.0), vec3<f32>(1.0));
+}
 
 fn texel(p: vec2<i32>, lvl: i32, src: bool) -> vec3<f32> {
     if (src) {
@@ -469,16 +517,32 @@ fn fs_canvas(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let src = pos.x >= u.v[3].x && pos.x < u.v[3].z;
     let r = sample_picture(pos.xy, src);
     var enc: vec3<f32>;
+    let tone = u.v[5];
     if (src) {
         enc = vec3<f32>(lin_to_srgb(r.r), lin_to_srgb(r.g), lin_to_srgb(r.b));
     } else if (u.v[1].x > 1.5) {
-        let c = clamp(r.r, 0.0, 1.0) * u.v[2].rgb;
+        var base = vec3<f32>(clamp(r.r, 0.0, 1.0));
+        if (tone.w > 0.5) {
+            base = apply_tone(r.r, tone);
+        }
+        let c = base * u.v[2].rgb;
         enc = vec3<f32>(lin_to_srgb(c.r), lin_to_srgb(c.g), lin_to_srgb(c.b));
     } else if (u.v[1].x > 0.5) {
         let ek = u.v[1].y;
-        enc = vec3<f32>(clamp(u.v[1].z + (lin_to_srgb(r.r) - ek) / (u.v[1].w - ek) * (1.0 - u.v[1].z), 0.0, 1.0));
+        let v = clamp(u.v[1].z + (lin_to_srgb(r.r) - ek) / (u.v[1].w - ek) * (1.0 - u.v[1].z), 0.0, 1.0);
+        if (tone.w > 0.5) {
+            let c = apply_tone(srgb_to_lin(v), tone);
+            enc = vec3<f32>(lin_to_srgb(c.r), lin_to_srgb(c.g), lin_to_srgb(c.b));
+        } else {
+            enc = vec3<f32>(v);
+        }
     } else {
-        enc = vec3<f32>(lin_to_srgb(clamp(r.r, 0.0, 1.0)));
+        if (tone.w > 0.5) {
+            let c = apply_tone(r.r, tone);
+            enc = vec3<f32>(lin_to_srgb(c.r), lin_to_srgb(c.g), lin_to_srgb(c.b));
+        } else {
+            enc = vec3<f32>(lin_to_srgb(clamp(r.r, 0.0, 1.0)));
+        }
     }
     if (u.v[3].w > 0.5) {
         if (min(enc.r, min(enc.g, enc.b)) >= 0.998) {

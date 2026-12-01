@@ -24,6 +24,7 @@ pub(super) fn help(label: &str) -> Option<&'static str> {
         "Grey density" => "How dark a metered mid grey prints before Exposure is applied. Density counts darkness in powers of ten: each 0.3 halves the light reflected, and 0.745 reflects 18%, a standard grey card.",
         "Enlarger blur" => "Softness from the enlarger, the projector that prints the negative onto paper, in µm on the negative. It comes after the grain, so it softens the grain too.",
         "House tones" => "Moves the picture's shadows and white point toward the range the book's pages share, measured from twelve of them. The book's makers copied every picture to this common look. 0 is a straight print and 1 matches the book.",
+        "Tone" => "Monochrome colour for the print, picked in perceptual OKLCH. Pure black is neutral black and white. Tint colours the midtones while keeping pure black dark and paper white bright; Ink replaces black with the chosen colour and fades linearly to white paper.",
         "Finish" => "Where the process ends. Print is the darkroom print. Copy prints it in a book, photographs the page and prints it again, which is how the book's own pictures were made. Book prints it on the book's 1979 press, on uncoated paper.",
         "Copy blur" => "Softness of the copy photographed from the page, in thousandths of the picture's long edge. The book's scans measure 0.4 to 1.25 at page size. The default is lower, for viewing full screen.",
         "Copy contrast" => "Contrast added by the film the page was copied onto.",
